@@ -378,7 +378,7 @@ async function loadTop(){
 
 /* ---------- turnirlar ---------- */
 const tStat=x=>{const n=Date.now();return n<Date.parse(x.starts_at)?'soon':n<Date.parse(x.ends_at)?'live':'done'};
-function stageTag(x){return x.stage==='qual'?'<span class="tag">SARALASH</span> ':x.stage==='final'?'<span class="tag gold">FINAL</span> ':''}
+function stageTag(x){return x.practice?'<span class="tag">MASHQ</span> ':x.stage==='qual'?'<span class="tag">SARALASH</span> ':x.stage==='final'?'<span class="tag gold">FINAL</span> ':''}
 function prizeStr(){return [1,2,3].map(i=>{const v=$('#tP'+i).value.trim();return v?i+"-o'rin "+v:''}).filter(Boolean).join(', ')}
 function locAdd(v,min){const d=new Date(new Date(v).getTime()+min*60000);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 async function loadTours(){
@@ -404,7 +404,7 @@ async function loadTour(id){
     const nm=await names((pl||[]).map(p=>p.uid));const s=tStat(x);const mine=ME&&(pl||[]).some(p=>p.uid===ME.id);
     const N=x.final_size||8;
     const stageInfo=x.stage==='qual'?`<div class="stg"><b>1-bosqich: Saralash.</b> Eng yaxshi ${N} kishi avtomatik finalga chiqadi.${other?` <a href="#/t/${other.id}">Final: ${new Date(other.starts_at).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} →</a>${other.prize?`<br>Final sovrini: 🏆 ${esc(other.prize)}`:''}`:''}</div>`
-      :x.stage==='final'?`<div class="stg"><b>2-bosqich: Final.</b> Faqat saralashdan o'tgan ${N} kishi o'ynaydi.${other?` <a href="#/t/${other.id}">← Saralash jadvali</a>`:''}</div>`:'';
+      :x.stage==='final'?`<div class="stg"><b>2-bosqich: Final.</b> Faqat saralashdan o'tgan ${N} kishi o'ynaydi.${other?` <a href="#/t/${other.id}">← Saralash jadvali</a>`:''}</div>`:x.practice?`<div class="stg"><b>Mashq turniri.</b> Reytingsiz va sovrinsiz. Diqqat: bu turnirda admin dvijok yordamidan (Stockfish) foydalanishi mumkin.</div>`:'';
     B.innerHTML=`<div class="tc${s==='live'?' live':''}" style="padding:20px"><span class="tag ${s==='live'?'live':s==='soon'?'gold':''}" style="justify-self:start">${s==='live'?'JONLI':s==='soon'?'TEZ ORADA':'TUGADI'}</span><div class="tt" style="font-size:24px">${esc(x.name)}</div>
       ${x.prize?`<div class="prize" style="font-size:20px">🏆 ${esc(x.prize)}</div>`:''}
       ${stageInfo}<div class="mute">${esc(TCS[x.tc].n)} · Arena: g'alaba 2 ochko, durang 1 ochko. Vaqt tugaguncha istalgancha o'ynaysiz.</div>
@@ -813,7 +813,11 @@ function renderWatch(on){const c=$('#watchCard');if(!c)return;c.hidden=!on;if(!o
   b.innerHTML=`<div class="wtop"><div><small class="mute">Baho (oq nuqtai nazaridan)</small><b class="wev">${esc(l.e)}</b></div><div><small class="mute">Eng yaxshi yurish (${w.turn==='w'?'oq':'qora'})</small><b class="wbm">${esc(l.pv[0]||'')}</b></div></div>
    <div class="list">${w.lines.map((x,i)=>`<div class="li"><span class="wdot" style="background:${['#22c55e','#38bdf8','#94a3b8'][i]}"></span><div class="grow"><b>${esc(x.pv[0]||'')}</b> <small style="display:inline">${esc(x.e)}</small><small>${esc(x.pv.slice(1).join(' '))}</small></div></div>`).join('')}</div>
    <small class="mute">Stockfish · chuqurlik ${l.d||'?'} · har yurishdan keyin yangilanadi</small>`}
-function canAdvise(){const g=GS&&GS.g;return !!(GS&&ME&&ME.is_admin&&(GS.kind==='practice'||(GS.kind==='live'&&g&&!g.rated&&GS.me&&g.status==='active')))}
+function canAdvise(){const g=GS&&GS.g;if(!(GS&&ME&&ME.is_admin))return false;if(GS.kind==='practice')return true;
+  if(!(GS.kind==='live'&&g&&!g.rated&&GS.me&&g.status==='active'))return false;
+  // server tasdig'i: admin huquqi va o'yin sharti backendda tekshiriladi
+  if(GS.asOk==null&&!GS.asAsk){const my=GS;my.asAsk=1;rpc('assist_allowed',{p_gid:g.id}).then(v=>{my.asOk=v===true;if(my===GS)render()},()=>{my.asOk=false})}
+  return GS.asOk===true}
 function render(){
   if(!GS)return;
   const g=GS.g,b=bottomColor();
@@ -996,7 +1000,7 @@ function practiceUndo(){
 let hintAuto=false;
 $('#hintBtn').onclick=async()=>{
   if(!GS||!ME||!ME.is_admin)return;
-  if(GS.kind==='live'&&(!GS.g||GS.g.rated))return;
+  if(GS.kind==='live'&&(!GS.g||GS.g.rated||!canAdvise()))return;
   const my=GS,ch=pos(),fen=ch.fen();my.hint='Tahlil qilyapman...';render();
   const an=await analyze(fen,{multipv:3,skill:20,t:900});
   if(my!==GS||!an.lines.length)return;
@@ -1134,7 +1138,8 @@ async function admTours(B){
   const nm=await names((pl||[]).map(p=>p.uid));
   const d0=new Date(Date.now()+10*60000);d0.setSeconds(0,0);const loc=new Date(d0-d0.getTimezoneOffset()*60000).toISOString().slice(0,16);
   B.innerHTML=`<form class="card" id="tF" style="display:grid;gap:10px"><h3>Yangi turnir</h3>
-    <div class="seg" id="tKind" style="margin:0"><button type="button" data-k="cup" class="on">Saralash + Final</button><button type="button" data-k="one">Bitta bosqich</button></div>
+    <div class="seg" id="tKind" style="margin:0"><button type="button" data-k="cup" class="on">Saralash + Final</button><button type="button" data-k="one">Bitta bosqich</button><button type="button" data-k="prac">Mashq (reytingsiz)</button></div>
+    <p class="mute pracf" style="margin:0" hidden>Mashq turniri: reytingsiz, sovrinsiz, bitta bosqich. Ishtirokchilarga turnir sahifasida "admin dvijok yordamidan foydalanishi mumkin" deb oldindan yoziladi.</p>
     <label class="f">Nomi<input id="tN" maxlength="50" value="Global Chess Kubogi" required></label>
     <div class="g2"><label class="f">Vaqt nazorati<select id="tTc">${TCS.map((x,i)=>`<option value="${i}"${i===1?' selected':''}>${esc(x.n)}</option>`).join('')}</select></label>
     <label class="f"><span id="tSL">Saralash boshlanishi</span><input id="tS" type="datetime-local" value="${loc}" required></label>
@@ -1153,11 +1158,11 @@ async function admTours(B){
       <div class="mute" style="font-size:13px">${new Date(x.starts_at).toLocaleString()} → ${new Date(x.ends_at).toLocaleTimeString().slice(0,5)} · ${esc(TCS[x.tc].n)} · ${ps.length} o'yinchi${x.prize?' · 🏆 '+esc(x.prize):''}${x.coins?' · '+x.coins+' tanga'+(x.paid?' (berilgan)':''):''}</div>
       ${s==='done'&&ps.length?`<div>${ps.slice(0,3).map((p,i)=>`${['🥇','🥈','🥉'][i]} <a href="#/chat/${encodeURIComponent((nm[p.uid]||{}).username||'')}">${esc((nm[p.uid]||{}).username||'?')}</a> (${p.score} ochko)`).join(' &nbsp; ')}</div>`:''}
       <div class="ua"><a class="btn line sm" href="#/t/${x.id}">Ochish</a>${s==='done'&&x.coins&&!x.paid?`<button class="btn gold sm" data-pay="${x.id}">Tangalarni berish</button>`:''}<button class="btn red sm" data-del="${x.id}">O'chirish</button></div></div>`}).join('')||'<p class="mute">Hali turnir yo\'q.</p>'}`;
-  let kind='cup';const setKind=k=>{kind=k;$$('#tKind button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));$$('#tF .cupf').forEach(e=>e.hidden=k!=='cup');$('#tSL').textContent=k==='cup'?'Saralash boshlanishi':'Boshlanishi';$('#tML').textContent=k==='cup'?'Saralash davomiyligi (daqiqa)':'Davomiyligi (daqiqa)';$('#tPL').textContent=k==='cup'?"Final sovrini (o'yinchilarga ko'rinadi)":"Sovrin (o'yinchilarga ko'rinadi)";$('#tM').max=k==='cup'?10080:1440};
+  let kind='cup';const setKind=k=>{kind=k;$$('#tKind button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));$$('#tF .cupf').forEach(e=>e.hidden=k!=='cup');$$('#tF .pracf').forEach(e=>e.hidden=k!=='prac');$('#tC').closest('label').hidden=k==='prac';$('#tPL').parentElement.hidden=k==='prac';$('#tSL').textContent=k==='cup'?'Saralash boshlanishi':'Boshlanishi';$('#tML').textContent=k==='cup'?'Saralash davomiyligi (daqiqa)':'Davomiyligi (daqiqa)';$('#tPL').textContent=k==='cup'?"Final sovrini (o'yinchilarga ko'rinadi)":"Sovrin (o'yinchilarga ko'rinadi)";$('#tM').max=k==='cup'?10080:1440};
   $$('#tKind button').forEach(b=>b.onclick=()=>setKind(b.dataset.k));setKind('cup');
   const syncF=()=>{$('#tFS').value=locAdd($('#tS').value,(+$('#tM').value||60)+30)};$('#tS').onchange=syncF;$('#tM').onchange=syncF;
   $('#tF').onsubmit=async e=>{e.preventDefault();if(kind==='cup'){try{await admDo('admin_create_cup',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_q_starts:new Date($('#tS').value).toISOString(),p_q_minutes:+$('#tM').value,p_f_starts:new Date($('#tFS').value).toISOString(),p_f_minutes:+$('#tFM').value,p_size:+$('#tSz').value,p_prize:prizeStr(),p_coins:+$('#tC').value||0},'Saralash va Final yaratildi');loadAdmin('tours')}catch(x){}return}
-    try{await admDo('admin_create_tournament',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_starts:new Date($('#tS').value).toISOString(),p_minutes:+$('#tM').value,p_prize:prizeStr(),p_coins:+$('#tC').value||0},'Turnir yaratildi');loadAdmin('tours')}catch(x){}};
+    const pr=kind==='prac';try{const t=await admDo('admin_create_tournament',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_starts:new Date($('#tS').value).toISOString(),p_minutes:+$('#tM').value,p_prize:pr?'':prizeStr(),p_coins:pr?0:(+$('#tC').value||0)},pr?'Mashq turniri yaratildi':'Turnir yaratildi');if(pr)await rpc('admin_set_tour_practice',{p_tid:t.id,p_on:true});loadAdmin('tours')}catch(x){toast(errMsg(x))}};
   $$('#admBox [data-del]').forEach(b=>b.onclick=()=>confirmBox("Turnirni o'chirish","Jadval o'chadi, o'ynalgan o'yinlar saqlanadi.","O'chirish",()=>admDo('admin_delete_tournament',{p_id:b.dataset.del}).then(()=>loadAdmin('tours'),()=>{})));
   $$('#admBox [data-pay]').forEach(b=>b.onclick=()=>admDo('admin_pay_tournament',{p_id:b.dataset.pay},'Tangalar berildi').then(()=>loadAdmin('tours'),()=>{}));
 }

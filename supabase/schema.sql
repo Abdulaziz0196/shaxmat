@@ -605,7 +605,7 @@ begin
   if g.id is not null then return g; end if;
   delete from public.games where creator = u and status = 'waiting';
   insert into public.games (creator, white, black, tc, base_ms, inc_ms, rated, tid)
-  values (u, case when random() < .5 then u end, null, t.tc, public._tc_base(t.tc), public._tc_inc(t.tc), true, p_tid)
+  values (u, case when random() < .5 then u end, null, t.tc, public._tc_base(t.tc), public._tc_inc(t.tc), not coalesce(t.practice, false), p_tid)
   returning * into g;
   if g.white is null then update public.games set black = u where id = g.id returning * into g; end if;
   return g;
@@ -718,6 +718,7 @@ alter table public.tournaments add column if not exists stage text not null defa
 alter table public.tournaments add column if not exists parent uuid references public.tournaments(id) on delete cascade;
 alter table public.tournaments add column if not exists final_size int not null default 8;
 alter table public.tournaments add column if not exists seeded boolean not null default false;
+alter table public.tournaments add column if not exists practice boolean not null default false;
 
 -- Saralash tugagach eng yaxshi N tasini finalga qo'shadi (bir marta)
 create or replace function public.tour_seed(p_tid uuid) returns int
@@ -915,6 +916,29 @@ do $$ begin
   begin alter publication supabase_realtime add table public.games; exception when others then null; end;
   begin alter publication supabase_realtime add table public.messages; exception when others then null; end;
 end $$;
+
+-- Mashq turniri: reytingsiz, sovrinsiz; ishtirokchilarga oldindan aytiladi
+create or replace function public.admin_set_tour_practice(p_tid uuid, p_on boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare t public.tournaments;
+begin
+  perform public._need_admin();
+  select * into t from public.tournaments where id = p_tid;
+  if t.id is null then raise exception 'Turnir topilmadi'; end if;
+  if p_on and (btrim(t.prize) <> '' or t.coins > 0 or t.stage <> 'arena') then raise exception 'Mashq turniri sovrinsiz va bitta bosqichli bo''ladi'; end if;
+  update public.tournaments set practice = p_on where id = p_tid;
+end $$;
+-- Yordamchi (strelka) ruxsati: faqat admin, faqat o'zi o'ynayotgan faol reytingsiz o'yinda,
+-- turnir bo'lsa faqat sovrinsiz mashq turnirida
+create or replace function public.assist_allowed(p_gid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_admin() and exists (
+    select 1 from public.games g left join public.tournaments t on t.id = g.tid
+    where g.id = p_gid and g.status = 'active' and not g.rated and auth.uid() in (g.white, g.black)
+      and (g.tid is null or (t.practice and btrim(t.prize) = '' and t.coins = 0)))
+$$;
+revoke execute on function public.admin_set_tour_practice(uuid, boolean), public.assist_allowed(uuid) from public, anon;
+grant execute on function public.admin_set_tour_practice(uuid, boolean), public.assist_allowed(uuid) to authenticated;
 
 -- PostgREST yangi funksiyalarni ko'rishi uchun
 notify pgrst, 'reload schema';
