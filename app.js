@@ -646,7 +646,6 @@ function loadSettings(){
     <div class="sr"><span>${t('theme')}</span><div class="seg" style="margin:0;width:auto"><button data-th="0" class="${SET.light?'':'on'}">${t('dark')}</button><button data-th="1" class="${SET.light?'on':''}">${t('light')}</button></div></div>
     <div class="sr"><span>${t('sound')}</span><button class="sw${SET.sound?' on':''}" id="sSound" aria-label="${t('sound')}"></button></div>
     <div class="sr"><span>Qishki bezak ❄</span><button class="sw${winterOn()?' on':''}" id="sWin" aria-label="Qishki bezak"></button></div>
-    <div class="sr"><span>Qorbobo qalpoqchasi 🎅</span><button class="sw${hatOn()?' on':''}" id="sHat" aria-label="Qorbobo qalpoqchasi"></button></div>
     <div class="sr"><span>${t('notif')}</span><button class="sw${SET.notif?' on':''}" id="sNotif" aria-label="${t('notif')}"></button></div>
     ${ME?`<div class="sr"><span>${t('board')}</span><select id="sBoard">${boards.map(b=>`<option value="${b}"${ME.board===b?' selected':''}>${b}</option>`).join('')}</select></div>
     <div class="sr"><span>${t('country')}</span><select id="sCountry">${COUNTRIES.map(c=>`<option value="${c[0]}"${ME.country===c[0]?' selected':''}>${flag(c[0])} ${esc(c[1])}</option>`).join('')}</select></div>
@@ -660,7 +659,6 @@ function loadSettings(){
   $$('[data-th]').forEach(b=>b.onclick=()=>{SET.light=b.dataset.th==='1';saveSet();applyTheme();loadSettings()});
   $('#sSound').onclick=()=>{SET.sound=!SET.sound;saveSet();beep('ok');loadSettings()};
   $('#sWin').onclick=()=>{SET.winter=!winterOn();saveSet();applyWinter();loadSettings()};
-  $('#sHat').onclick=()=>{SET.hat=!hatOn();saveSet();applyWinter();loadSettings()};
   $('#sNotif').onclick=async()=>{if(!SET.notif&&'Notification' in window){const r=await Notification.requestPermission();if(r!=='granted'){toast('Brauzer ruxsat bermadi');return}}SET.notif=!SET.notif;saveSet();loadSettings()};
   $('#sInst').onclick=async()=>{if(installEv){installEv.prompt();await installEv.userChoice;installEv=null}else installHelp()};
   if(ME){
@@ -1571,7 +1569,7 @@ async function admMsg(B){
 }
 
 /* ---------- qishki bezak: qor yog'ishi ---------- */
-function hatOn(){if(SET.hat!=null)return SET.hat;return winterOn()}
+function hatOn(){return false}
 function winterOn(){if(SET.winter!=null)return SET.winter;const m=new Date().getMonth();return m===11||m<=1}
 let snowRAF=null;
 function applyWinter(){const on=winterOn()&&!SET.light;document.documentElement.classList.toggle('winter',on);document.documentElement.classList.toggle('hats',hatOn());

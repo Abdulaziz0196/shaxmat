@@ -9,7 +9,7 @@
 }
 :root[data-light]{color-scheme:light;--bg:#f3efe6;--bg2:#ebe5d8;--panel:#fff;--panel2:#f7f3ea;--line:#e4dccb;--line2:#d6cbb4;--ink:#17140f;--mute:#6b6458;--frame:#2a2216}
 *{box-sizing:border-box;min-width:0}
-html{-webkit-text-size-adjust:100%;background:var(--bg)}
+html{-webkit-text-size-adjust:100%;background:var(--bg);touch-action:manipulation}
 body{margin:0;color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh;
   background:radial-gradient(1200px 600px at 80% -10%,rgba(226,176,74,.10),transparent 60%),radial-gradient(900px 500px at -10% 30%,rgba(59,130,246,.06),transparent 60%),var(--bg);
   padding-bottom:calc(74px + env(safe-area-inset-bottom))}
@@ -654,3 +654,7 @@ html.hats .mp::before{content:"";position:absolute;width:62%;height:52%;left:40%
 #v-checkers .ck .ckbar .seg,#v-checkers .ck .gbar .gb{border-radius:14px}
 @media (prefers-reduced-motion:reduce){.ckfl i,.ckgo::after,.ckspin,.ckrow,.cklv{animation:none}}
 #ckMine small{text-transform:none;letter-spacing:0;font-size:12px;font-weight:600}
+
+/* iPhone: ikki marta bosganda kattalashmasin */
+body,button,a,input,select,textarea,.sq,.cq,#board,.ckb{touch-action:manipulation}
+input,select,textarea{font-size:16px}
