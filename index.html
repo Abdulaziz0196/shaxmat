@@ -3,143 +3,266 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Shaxmat: onlayn o'ynang</title>
-<meta name="description" content="Onlayn shaxmat: hisob oching, boshqa odamlar bilan o'ynang, umumiy reytingda ko'tariling. Telefonga o'rnatiladi.">
-<meta name="theme-color" content="#3e2a1c">
+<title>Global Chess: o'ynang, o'rganing, yuting</title>
+<meta name="description" content="Global Chess: onlayn shaxmat. Butun dunyo bilan o'ynang, turnirlarda qatnashing, masalalar yeching va reytingda ko'tariling.">
+<meta name="theme-color" content="#0b0d12">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&family=Sora:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Noto+Sans+Symbols+2&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top"><div class="in">
-  <a class="logo" href="#/">Shaxmat</a>
-  <nav id="nav">
-    <a href="#/" data-r="lobby">O'yna</a>
-    <a href="#/practice" data-r="practice">Mashq</a>
-    <a href="#/top" data-r="top">Reyting</a>
-    <a href="#/admin" data-r="admin" id="navAdmin" hidden>Admin</a>
-  </nav>
-  <div class="who" id="who"></div>
-</div></header>
-<main>
-  <div class="banner" id="cfgBanner" hidden>Server hali ulanmagan: hisob ochish va onlayn o'yin ishlamaydi. Faqat "Mashq" bo'limi ishlaydi. Sozlash uchun SETUP.md qo'llanmasiga qarang.</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#e2b04a"/><stop offset="1" stop-color="#a8741f"/></linearGradient>
+  </defs>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10m6 10V4m6 16v-7m6 7H2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3m10-4h3v1a3 3 0 0 1-3 3M12 13v4m-4 3h8l-1-3H9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shop" viewBox="0 0 24 24"><path d="M4 8h16l-1.2 11.2a1 1 0 0 1-1 .8H6.2a1 1 0 0 1-1-.8zM9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 4v4M9 13h.01M15 13h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-friends" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v3m0 13v3M2.5 12h3m13 0h3M5.3 5.3l2.1 2.1m9.2 9.2 2.1 2.1M5.3 18.7l2.1-2.1m9.2-9.2 2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="url(#gold)"/><circle cx="12" cy="12" r="6.3" fill="none" stroke="#7a5212" stroke-width="1.2" opacity=".6"/><path d="M12 8.2v7.6M9.6 10.2h4.8" stroke="#7a5212" stroke-width="1.6" stroke-linecap="round" opacity=".75"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="url(#gold)" stroke="#a8741f" stroke-width=".8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 2l2.4 1.8 3-.1.9 2.9 2.5 1.7-.9 2.9.9 2.9-2.5 1.7-.9 2.9-3-.1L12 22l-2.4-1.8-3 .1-.9-2.9-2.5-1.7.9-2.9-.9-2.9 2.5-1.7.9-2.9 3 .1z" fill="#3b82f6"/><path d="m8.3 12.2 2.4 2.4 5-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4m0 0h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-half" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 4-7 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M7 4v14m0 0-3-3m3 3 3-3M17 20V6m0 0-3 3m3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+</svg>
 
-  <section class="view" id="v-lobby" hidden>
-    <div class="hero"><h1>Onlayn shaxmat</h1><p>Hisob oching, haqiqiy odamlar bilan o'ynang va umumiy reytingda ko'tariling.</p></div>
+<header class="top"><div class="in">
+  <button class="ib back" id="backBtn" aria-label="Orqaga" hidden><svg><use href="#i-back"/></svg></button>
+  <a class="logo" href="#/"><svg class="lk"><use href="#i-crown"/></svg><span>GLOBAL <b>CHESS</b></span></a>
+  <div class="tr" id="topRight"></div>
+</div></header>
+
+<main id="main">
+  <div class="banner warn" id="cfgBanner" hidden data-i="cfg"></div>
+  <div class="banner ann" id="annBanner" hidden></div>
+
+  <!-- Xush kelibsiz -->
+  <section class="view" id="v-welcome" hidden>
+    <div class="welcome">
+      <div class="wk" aria-hidden="true"><span class="pc pw">♞︎</span></div>
+      <h1 class="brand">GLOBAL<br><span>CHESS</span></h1>
+      <p class="tag3" data-i="tagline">O'yna • O'rgan • Yut</p>
+      <p class="mute wl" data-i="welcomeTxt"></p>
+      <div class="wbtns">
+        <a class="btn gold big" href="#/login?up" data-i="start">Boshlash</a>
+        <a class="btn line big" href="#/login" data-i="login">Kirish</a>
+        <a class="btn ghost" href="#/bot" data-i="guestPlay">Kompyuter bilan mashq (hisobsiz)</a>
+      </div>
+      <div class="wstats" id="wStats"></div>
+    </div>
+  </section>
+
+  <!-- Asosiy -->
+  <section class="view" id="v-home" hidden>
+    <div class="pcard" id="homeCard"></div>
+    <div class="modes">
+      <a href="#/play" class="mode"><span class="mi"><svg><use href="#i-globe"/></svg></span><span data-i="mOnline">Onlayn</span></a>
+      <a href="#/bot" class="mode"><span class="mi"><svg><use href="#i-bot"/></svg></span><span data-i="mBot">Bot</span></a>
+      <a href="#/friends" class="mode"><span class="mi"><svg><use href="#i-friends"/></svg></span><span data-i="mFriends">Do'stlar</span><b class="badge" id="frBadge" hidden></b></a>
+      <a href="#/tours" class="mode"><span class="mi"><svg><use href="#i-trophy"/></svg></span><span data-i="mTours">Turnirlar</span></a>
+    </div>
+    <div class="tiles">
+      <button class="tile t1" id="tQuick"><svg><use href="#i-bolt"/></svg><b data-i="quick">Tez o'yin</b><small data-i="quickSub">5 + 3, raqib avtomatik</small></button>
+      <a class="tile t2" href="#/play"><svg><use href="#i-globe"/></svg><b data-i="world">Jahon o'yini</b><small id="onlineTxt"></small></a>
+      <a class="tile t3" href="#/puzzles"><svg><use href="#i-puzzle"/></svg><b data-i="puzzles">Masalalar</b><small data-i="puzzlesSub">Mat 1-3 yurishda</small></a>
+    </div>
+    <div id="tourBanner"></div>
+    <h2 class="sec" data-i="recommend">Tavsiya</h2>
+    <div class="rec" id="recList"></div>
+  </section>
+
+  <!-- Onlayn lobbi -->
+  <section class="view" id="v-play" hidden>
+    <h1 class="ph" data-i="playOnline">Onlayn o'yin</h1>
     <div class="cols">
       <div class="card">
-        <h2>Yangi o'yin</h2>
-        <div class="mute">Vaqt nazorati</div>
+        <div class="lab" data-i="timeCtl">Vaqt nazorati</div>
         <div class="chips" id="tcChips"></div>
-        <div class="mute">O'yin turi</div>
+        <div class="lab" data-i="gameType">O'yin turi</div>
         <div class="chips" id="ratedChips"></div>
-        <div class="row">
-          <button class="pri" id="quickBtn">Tez o'yin (raqib topish)</button>
-          <button id="friendBtn">Do'st bilan (havola)</button>
+        <div class="stack">
+          <button class="btn gold big" id="quickBtn" data-i="findOpp">Raqib topish</button>
+          <button class="btn line" id="friendBtn" data-i="linkGame">Havola orqali do'st bilan</button>
         </div>
         <p class="mute" id="lobbyNote"></p>
       </div>
       <div class="card">
-        <h2>Ochiq o'yinlar</h2>
-        <div id="openList" class="scroll"><p class="mute">Yuklanmoqda</p></div>
-        <h2 style="margin-top:16px">Hozir o'ynalayotganlar</h2>
-        <div id="liveList" class="scroll"><p class="mute">Yuklanmoqda</p></div>
+        <h3 data-i="openGames">Ochiq o'yinlar</h3>
+        <div id="openList"></div>
+        <h3 style="margin-top:16px" data-i="liveGames">Hozir o'ynalayotganlar</h3>
+        <div id="liveList"></div>
       </div>
     </div>
   </section>
 
-  <section class="view" id="v-practice" hidden>
-    <div class="card" style="max-width:520px">
-      <h2>Kompyuterga qarshi mashq</h2>
-      <p class="mute">Stockfish dvigateliga qarshi o'ynang. Hisob kerak emas, reytingga ta'sir qilmaydi.</p>
-      <div class="grid2">
-        <label class="f">Rangingiz<select id="pColor"><option value="w">Oq</option><option value="b">Qora</option><option value="r">Tasodifiy</option></select></label>
-        <label class="f">Dvigatel kuchi<select id="pLevel"><option value="0">Oson</option><option value="1">O'rta</option><option value="2" selected>Kuchli</option><option value="3">Maksimal</option></select></label>
-      </div>
-      <div class="row" style="margin-top:12px"><button class="pri" id="pStart">Boshlash</button></div>
+  <!-- Bot -->
+  <section class="view" id="v-bot" hidden>
+    <h1 class="ph" data-i="vsBot">Kompyuterga qarshi</h1>
+    <div class="card narrow">
+      <p class="mute" data-i="botTxt">Stockfish dvigateliga qarshi o'ynang. Reytingga ta'sir qilmaydi.</p>
+      <div class="lab" data-i="level">Daraja</div>
+      <div class="chips" id="lvlChips"></div>
+      <div class="lab" data-i="color">Rangingiz</div>
+      <div class="chips" id="colChips"></div>
+      <button class="btn gold big" id="pStart" data-i="startGame">Boshlash</button>
     </div>
   </section>
 
+  <!-- Reyting -->
   <section class="view" id="v-top" hidden>
-    <div class="card"><h2>Umumiy reyting</h2><div class="scroll" id="topTable"><p class="mute">Yuklanmoqda</p></div></div>
+    <h1 class="ph" data-i="ranking">Reyting</h1>
+    <div class="seg" id="topSeg"><button data-s="g" class="on" data-i="global">Global</button><button data-s="c" data-i="myCountry">Davlatim</button><button data-s="p" data-i="puzzlers">Masalachilar</button></div>
+    <div class="podium" id="podium"></div>
+    <div class="card list" id="topList"></div>
   </section>
 
-  <section class="view" id="v-profile" hidden>
-    <div class="card" id="profCard"></div>
-    <div class="card" style="margin-top:12px"><h2>So'nggi o'yinlar</h2><div class="scroll" id="profGames"></div></div>
+  <!-- Turnirlar -->
+  <section class="view" id="v-tours" hidden>
+    <h1 class="ph" data-i="tours">Turnirlar</h1>
+    <div id="tourList"></div>
+  </section>
+  <section class="view" id="v-tour" hidden><div id="tourBox"></div></section>
+
+  <!-- Do'kon -->
+  <section class="view" id="v-shop" hidden>
+    <h1 class="ph" data-i="shop">Do'kon</h1>
+    <div class="coinbar"><svg><use href="#i-coin"/></svg><b id="shopCoins">0</b><span class="mute" data-i="coinsHow">Tanga o'ynab yig'iladi: g'alaba +10, durang +3, masala +5…+15</span></div>
+    <div id="shopBox"></div>
   </section>
 
+  <!-- Profil -->
+  <section class="view" id="v-profile" hidden><div id="profBox"></div></section>
+
+  <!-- Do'stlar -->
+  <section class="view" id="v-friends" hidden>
+    <h1 class="ph" data-i="friends">Do'stlar</h1>
+    <form class="card addf" id="addFriend"><input id="afName" data-ip="addFriendPh" placeholder="Foydalanuvchi nomi" autocapitalize="none" maxlength="20"><button class="btn gold" data-i="add">Qo'shish</button></form>
+    <div id="frBox"></div>
+  </section>
+
+  <!-- Chat -->
+  <section class="view" id="v-chat" hidden>
+    <div class="chat">
+      <div class="chead" id="chHead"></div>
+      <div class="cbody" id="chBody"></div>
+      <form class="cform" id="chForm"><input id="chInp" maxlength="500" autocomplete="off" data-ip="msgPh" placeholder="Xabar yozing"><button class="ib gold" aria-label="Yuborish"><svg><use href="#i-send"/></svg></button></form>
+    </div>
+  </section>
+
+  <!-- Masalalar -->
+  <section class="view" id="v-puzzles" hidden>
+    <h1 class="ph" data-i="puzzles">Masalalar</h1>
+    <div class="seg" id="pzSeg"></div>
+    <div id="pzBox"></div>
+  </section>
+
+  <!-- Sozlamalar -->
+  <section class="view" id="v-settings" hidden>
+    <h1 class="ph" data-i="settings">Sozlamalar</h1>
+    <div class="card set" id="setBox"></div>
+  </section>
+
+  <!-- Kirish -->
   <section class="view" id="v-auth" hidden>
     <div class="card authbox">
-      <div class="tabs"><button class="on" data-t="in">Kirish</button><button data-t="up">Ro'yxatdan o'tish</button></div>
+      <h1 class="brand sm">GLOBAL <span>CHESS</span></h1>
+      <div class="seg"><button class="on" data-t="in" data-i="login">Kirish</button><button data-t="up" data-i="register">Ro'yxatdan o'tish</button></div>
       <form id="authForm" autocomplete="on">
-        <label class="f">Foydalanuvchi nomi<input id="aUser" autocomplete="username" autocapitalize="none" maxlength="20" required></label>
-        <label class="f">Parol<input id="aPass" type="password" autocomplete="current-password" minlength="6" required></label>
+        <label class="f"><span data-i="username">Foydalanuvchi nomi</span><input id="aUser" autocomplete="username" autocapitalize="none" maxlength="20" required></label>
+        <label class="f"><span data-i="password">Parol</span><input id="aPass" type="password" autocomplete="current-password" minlength="6" required></label>
+        <label class="f" id="aCountryL" hidden><span data-i="country">Davlat</span><select id="aCountry"></select></label>
         <div class="err" id="aErr"></div>
-        <button class="pri" id="aBtn" type="submit">Kirish</button>
+        <button class="btn gold big" id="aBtn" type="submit">Kirish</button>
         <p class="mute" id="aNote" style="margin:0"></p>
       </form>
+      <div class="soc">
+        <p class="mute" data-i="socSoon">Google va Telegram orqali kirish tez orada</p>
+      </div>
     </div>
   </section>
 
+  <!-- O'yin -->
   <section class="view" id="v-game" hidden>
     <div class="gwrap">
-      <div>
+      <div class="gmain">
         <div class="player" id="topP"></div>
-        <div class="bx">
+        <div class="bx" id="bx">
           <div id="board" role="grid" aria-label="Shaxmat doskasi"></div>
           <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"><g id="ag"></g></svg>
-          <div class="ov" id="promoOv" hidden><div class="ovc"><h3>Qaysi donaga aylantirasiz?</h3><div class="promo" id="promoBtns"></div></div></div>
-          <div class="ov" id="endOv" hidden><div class="ovc"><h3 id="endTitle"></h3><p id="endSub" style="margin:0 0 12px"></p><div class="row" style="justify-content:center" id="endBtns"></div></div></div>
+          <div class="ov" id="promoOv" hidden><div class="ovc"><h3 data-i="promo">Qaysi donaga aylantirasiz?</h3><div class="promo" id="promoBtns"></div></div></div>
+          <div class="ov" id="endOv" hidden><div class="ovc"><svg class="endi"><use href="#i-crown"/></svg><h3 id="endTitle"></h3><p id="endSub"></p><div class="stack" id="endBtns"></div></div></div>
         </div>
         <div class="player" id="botP"></div>
+        <div class="gbar" id="gCtl"></div>
       </div>
       <div class="sidebar">
         <div class="card">
-          <p id="status">Yuklanmoqda</p>
-          <p class="mute" id="sub" style="margin:0 0 10px"></p>
-          <div class="banner" id="drawBanner" hidden>Raqib durang taklif qildi. <span class="row" style="margin-top:6px"><button class="sm pri" id="drawYes">Qabul qilish</button><button class="sm" id="drawNo">Rad etish</button></span></div>
-          <div class="row" id="gCtl"></div>
-          <div id="shareBox" hidden style="margin-top:10px"><div class="mute">Do'stingizga shu havolani yuboring:</div><div class="row" style="margin-top:6px"><input id="shareInp" readonly><button id="shareCopy">Nusxa olish</button></div></div>
+          <p id="status">…</p>
+          <p class="mute" id="sub"></p>
+          <div class="banner" id="drawBanner" hidden><span data-i="drawOffered">Raqib durang taklif qildi.</span> <span class="row"><button class="btn gold sm" id="drawYes" data-i="accept">Qabul qilish</button><button class="btn line sm" id="drawNo" data-i="decline">Rad etish</button></span></div>
+          <div id="shareBox" hidden><div class="mute" data-i="sendLink">Do'stingizga shu havolani yuboring:</div><div class="row"><input id="shareInp" readonly><button class="btn line sm" id="shareCopy" data-i="copy">Nusxa</button></div><div class="row" id="inviteRow"></div></div>
         </div>
         <div class="card" id="advCard" hidden>
-          <h3>Maslahatchi</h3>
-          <p class="mute" style="margin:0 0 8px">Faqat sizga ko'rinadi. Reytingli o'yinlarda o'chiq.</p>
-          <button class="tip" id="hintBtn">Maslahat ber</button>
-          <p class="say" id="hintTxt" style="margin-top:8px"></p>
+          <h3><svg class="hi"><use href="#i-bulb"/></svg> <span data-i="advisor">Maslahatchi</span></h3>
+          <p class="mute" data-i="advNote">Faqat sizga ko'rinadi. Reytingli o'yinlarda o'chiq.</p>
+          <button class="btn tip" id="hintBtn" data-i="hint">Maslahat</button>
+          <p class="say" id="hintTxt"></p>
         </div>
-        <div class="card"><h3>Yurishlar</h3><ol id="moves"></ol><div class="row" style="margin-top:8px" id="navBtns"><button class="sm" id="nPrev" aria-label="Oldingi">‹</button><button class="sm" id="nNext" aria-label="Keyingi">›</button><button class="sm" id="nLive">Oxirgisiga</button></div></div>
+        <div class="card" id="anaCard" hidden>
+          <h3><svg class="hi"><use href="#i-graph"/></svg> <span data-i="analysis">Tahlil</span></h3>
+          <div id="anaBox"></div>
+        </div>
+        <div class="card"><h3 data-i="moves">Yurishlar</h3><ol id="moves"></ol>
+          <div class="row nav"><button class="btn line sm" id="nFirst" aria-label="Boshi">«</button><button class="btn line sm" id="nPrev" aria-label="Oldingi">‹</button><button class="btn line sm" id="nNext" aria-label="Keyingi">›</button><button class="btn line sm" id="nLive" aria-label="Oxiri">»</button></div>
+        </div>
       </div>
     </div>
   </section>
 
+  <!-- Admin -->
   <section class="view" id="v-admin" hidden>
-    <div class="card"><h2>Admin paneli</h2><div id="admStats" class="row" style="gap:16px"></div></div>
-    <div class="card" style="margin-top:12px">
-      <h2>Foydalanuvchilar</h2>
-      <div class="row" style="margin-bottom:8px"><input id="admQ" placeholder="Ism bo'yicha qidirish" style="max-width:280px"><button id="admGo">Qidirish</button></div>
-      <div class="scroll" id="admUsers"></div>
+    <h1 class="ph"><svg class="hi"><use href="#i-shield"/></svg> Admin panel</h1>
+    <div class="seg scrollx" id="admTabs">
+      <button data-a="dash" class="on">Boshqaruv</button><button data-a="users">Foydalanuvchilar</button><button data-a="games">O'yinlar</button><button data-a="tours">Turnirlar</button><button data-a="ann">E'lon</button><button data-a="msg">Xabar</button>
     </div>
-    <div class="card" style="margin-top:12px">
-      <h2>Shikoyat qilingan o'yinlar</h2>
-      <div class="scroll" id="admReports"></div>
-    </div>
-    <div class="card" style="margin-top:12px">
-      <h2>So'nggi o'yinlar</h2>
-      <div class="scroll" id="admGames"></div>
-    </div>
+    <div id="admBox"></div>
   </section>
-  <p class="mute" style="text-align:center;margin-top:24px"><a href="klassik.html">Klassik versiya (Claude bilan va akam bilan)</a></p>
 </main>
+
+<nav class="tabbar" id="tabbar">
+  <a href="#/" data-r="home"><svg><use href="#i-home"/></svg><span data-i="tHome">Asosiy</span></a>
+  <a href="#/top" data-r="top"><svg><use href="#i-chart"/></svg><span data-i="tTop">Reyting</span></a>
+  <a href="#/tours" data-r="tours"><svg><use href="#i-trophy"/></svg><span data-i="tTours">Turnir</span></a>
+  <a href="#/shop" data-r="shop"><svg><use href="#i-shop"/></svg><span data-i="tShop">Do'kon</span></a>
+  <a href="#/me" data-r="profile"><svg><use href="#i-user"/></svg><span data-i="tMe">Profil</span></a>
+</nav>
 <div id="toast" hidden></div>
+<div class="modal" id="modal" hidden><div class="mc" id="modalBox"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script src="puzzles.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

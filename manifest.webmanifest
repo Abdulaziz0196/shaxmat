@@ -1,13 +1,13 @@
 {
-  "name": "Shaxmat",
-  "short_name": "Shaxmat",
+  "name": "Global Chess",
+  "short_name": "Global Chess",
   "description": "Onlayn shaxmat: odamlar bilan o'ynang va reytingda ko'tariling",
   "lang": "uz",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#3e2a1c",
-  "theme_color": "#3e2a1c",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
   "icons": [
     {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},

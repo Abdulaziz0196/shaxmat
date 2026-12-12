@@ -45,6 +45,107 @@ create index if not exists games_status on public.games (status, created_at desc
 create index if not exists games_white on public.games (white);
 create index if not exists games_black on public.games (black);
 
+-- v2: profil bezaklari, tangalar, turnirlar
+alter table public.profiles add column if not exists country text not null default 'UZ';
+alter table public.profiles add column if not exists avatar text not null default 'a1';
+alter table public.profiles add column if not exists board text not null default 'classic';
+alter table public.profiles add column if not exists coins int not null default 100;
+alter table public.profiles add column if not exists puzzles int not null default 0;
+alter table public.profiles add column if not exists bio text not null default '';
+alter table public.profiles add column if not exists vip boolean not null default false;
+alter table public.profiles add column if not exists last_seen timestamptz not null default now();
+alter table public.games add column if not exists tid uuid;
+create index if not exists games_tid on public.games (tid);
+
+create table if not exists public.rating_history (
+  id bigserial primary key,
+  uid uuid not null references public.profiles(id) on delete cascade,
+  rating int not null,
+  game_id uuid,
+  at timestamptz not null default now()
+);
+create index if not exists rating_history_uid on public.rating_history (uid, at);
+
+create table if not exists public.shop_items (
+  id text primary key,
+  kind text not null check (kind in ('avatar','board','badge')),
+  name text not null,
+  price int not null default 0,
+  sort int not null default 0
+);
+insert into public.shop_items (id, kind, name, price, sort) values
+  ('a1','avatar','Ritsar',0,1),('a2','avatar','Shoh',0,2),('a3','avatar','Arslon',0,3),
+  ('a4','avatar','Burgut',150,4),('a5','avatar','Bo''ri',150,5),('a6','avatar','Ajdaho',300,6),
+  ('a7','avatar','Tojdor',300,7),('a8','avatar','Robot',200,8),('a9','avatar','Yulduz',200,9),
+  ('a10','avatar','Olov',400,10),('a11','avatar','Olmos',600,11),('a12','avatar','Feniks',800,12),
+  ('classic','board','Yashil klassik',0,20),('wood','board','Yog''och',0,21),('ocean','board','Okean',250,22),
+  ('marble','board','Marmar',350,23),('night','board','Tun',350,24),('royal','board','Qirollik oltini',700,25),
+  ('vip','badge','VIP nishon',1000,40)
+on conflict (id) do update set name = excluded.name, price = excluded.price, kind = excluded.kind, sort = excluded.sort;
+
+create table if not exists public.user_items (
+  uid uuid not null references public.profiles(id) on delete cascade,
+  item text not null references public.shop_items(id) on delete cascade,
+  at timestamptz not null default now(),
+  primary key (uid, item)
+);
+
+create table if not exists public.friendships (
+  requester uuid not null references public.profiles(id) on delete cascade,
+  addressee uuid not null references public.profiles(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending','accepted')),
+  created_at timestamptz not null default now(),
+  primary key (requester, addressee),
+  check (requester <> addressee)
+);
+create index if not exists friendships_addr on public.friendships (addressee);
+
+create table if not exists public.messages (
+  id bigserial primary key,
+  sender uuid not null references public.profiles(id) on delete cascade,
+  recipient uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 500),
+  read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists messages_pair on public.messages (recipient, sender, created_at desc);
+create index if not exists messages_sender on public.messages (sender, created_at desc);
+
+create table if not exists public.puzzle_solves (
+  uid uuid not null references public.profiles(id) on delete cascade,
+  pid text not null,
+  at timestamptz not null default now(),
+  primary key (uid, pid)
+);
+
+create table if not exists public.tournaments (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  tc int not null default 1,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  prize text not null default '',
+  coins int not null default 0,
+  paid boolean not null default false,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.tournament_players (
+  tid uuid not null references public.tournaments(id) on delete cascade,
+  uid uuid not null references public.profiles(id) on delete cascade,
+  score int not null default 0,
+  games int not null default 0,
+  wins int not null default 0,
+  joined_at timestamptz not null default now(),
+  primary key (tid, uid)
+);
+
+create table if not exists public.app_settings (
+  key text primary key,
+  value text not null default '',
+  updated_at timestamptz not null default now()
+);
+
 -- ============ Yangi foydalanuvchi uchun profil ============
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -108,6 +209,18 @@ begin
       wins = wins + (p_result = '0-1')::int, losses = losses + (p_result = '1-0')::int,
       draws = draws + (p_result = '1/2-1/2')::int where id = g.black;
     update public.games set wr = rw, br = rb, wdelta = dw, bdelta = db where id = p_id;
+    insert into public.rating_history (uid, rating, game_id) values (g.white, rw + dw, p_id), (g.black, rb + db, p_id);
+    -- tangalar: g'alaba 10, durang 3, mag'lubiyat 1
+    update public.profiles set coins = coins + case p_result when '1-0' then 10 when '1/2-1/2' then 3 else 1 end where id = g.white;
+    update public.profiles set coins = coins + case p_result when '0-1' then 10 when '1/2-1/2' then 3 else 1 end where id = g.black;
+    if g.tid is not null then
+      update public.tournament_players set games = games + 1,
+        score = score + case p_result when '1-0' then 2 when '1/2-1/2' then 1 else 0 end,
+        wins = wins + (p_result = '1-0')::int where tid = g.tid and uid = g.white;
+      update public.tournament_players set games = games + 1,
+        score = score + case p_result when '0-1' then 2 when '1/2-1/2' then 1 else 0 end,
+        wins = wins + (p_result = '0-1')::int where tid = g.tid and uid = g.black;
+    end if;
   end if;
   select * into g from public.games where id = p_id;
   return g;
@@ -125,6 +238,15 @@ begin
   update public.profiles set rating = rating - g.bdelta, games = greatest(games - 1, 0),
     wins = greatest(wins - (g.result = '0-1')::int, 0), losses = greatest(losses - (g.result = '1-0')::int, 0),
     draws = greatest(draws - (g.result = '1/2-1/2')::int, 0) where id = g.black;
+  if g.tid is not null then
+    update public.tournament_players set games = greatest(games - 1, 0),
+      score = greatest(score - case g.result when '1-0' then 2 when '1/2-1/2' then 1 else 0 end, 0),
+      wins = greatest(wins - (g.result = '1-0')::int, 0) where tid = g.tid and uid = g.white;
+    update public.tournament_players set games = greatest(games - 1, 0),
+      score = greatest(score - case g.result when '0-1' then 2 when '1/2-1/2' then 1 else 0 end, 0),
+      wins = greatest(wins - (g.result = '0-1')::int, 0) where tid = g.tid and uid = g.black;
+  end if;
+  delete from public.rating_history where game_id = p_id;
   update public.games set wdelta = null, bdelta = null where id = p_id;
 end $$;
 
@@ -168,7 +290,7 @@ declare u uuid := public._need_user(); me int; g public.games; found uuid;
 begin
   select rating into me from public.profiles where id = u;
   select x.id into found from public.games x join public.profiles p on p.id = x.creator
-   where x.status = 'waiting' and x.tc = p_tc and x.rated = p_rated and x.creator <> u
+   where x.status = 'waiting' and x.tid is null and x.tc = p_tc and x.rated = p_rated and x.creator <> u
      and abs(p.rating - me) <= 150 + 15 * extract(epoch from (now() - x.created_at))::int
    order by x.created_at limit 1 for update of x skip locked;
   if found is not null then return public.join_game(found); end if;
@@ -341,6 +463,272 @@ begin
     'reported', (select count(*) from public.games where reported));
 end $$;
 
+-- ============ v2: profil, do'kon, do'stlar, chat, masalalar, turnirlar ============
+
+create or replace function public.heartbeat() returns json
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user();
+begin
+  update public.profiles set last_seen = now() where id = u;
+  return json_build_object(
+    'unread', (select count(*) from public.messages where recipient = u and not read),
+    'requests', (select count(*) from public.friendships where addressee = u and status = 'pending'),
+    'coins', (select coins from public.profiles where id = u));
+end $$;
+
+create or replace function public.online_count() returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.profiles where last_seen > now() - interval '5 minutes' and not banned $$;
+
+create or replace function public._owns(u uuid, p_item text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.shop_items i where i.id = p_item and i.price = 0)
+      or exists (select 1 from public.user_items x where x.uid = u and x.item = p_item) $$;
+
+create or replace function public.update_profile(p_avatar text default null, p_board text default null, p_country text default null, p_bio text default null)
+returns public.profiles language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); p public.profiles;
+begin
+  if p_avatar is not null and not exists (select 1 from public.shop_items where id = p_avatar and kind = 'avatar') then raise exception 'Bunday avatar yo''q'; end if;
+  if p_avatar is not null and not public._owns(u, p_avatar) then raise exception 'Avval do''kondan sotib oling'; end if;
+  if p_board is not null and not exists (select 1 from public.shop_items where id = p_board and kind = 'board') then raise exception 'Bunday doska yo''q'; end if;
+  if p_board is not null and not public._owns(u, p_board) then raise exception 'Avval do''kondan sotib oling'; end if;
+  if p_country is not null and p_country !~ '^[A-Z]{2}$' then raise exception 'Noto''g''ri davlat'; end if;
+  if p_bio is not null and char_length(p_bio) > 160 then raise exception 'Bio 160 belgidan oshmasin'; end if;
+  update public.profiles set avatar = coalesce(p_avatar, avatar), board = coalesce(p_board, board),
+    country = coalesce(p_country, country), bio = coalesce(p_bio, bio) where id = u returning * into p;
+  return p;
+end $$;
+
+create or replace function public.buy_item(p_item text) returns int
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); it public.shop_items; c int;
+begin
+  select * into it from public.shop_items where id = p_item;
+  if it.id is null then raise exception 'Mahsulot topilmadi'; end if;
+  if public._owns(u, p_item) then raise exception 'Bu sizda bor'; end if;
+  select coins into c from public.profiles where id = u for update;
+  if c < it.price then raise exception 'Tanga yetarli emas'; end if;
+  update public.profiles set coins = coins - it.price, vip = vip or it.id = 'vip' where id = u returning coins into c;
+  insert into public.user_items (uid, item) values (u, p_item);
+  return c;
+end $$;
+
+-- Do'stlar
+create or replace function public.friend_request(p_username text) returns text
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); t uuid;
+begin
+  select id into t from public.profiles where lower(username) = lower(p_username);
+  if t is null then raise exception 'Foydalanuvchi topilmadi'; end if;
+  if t = u then raise exception 'O''zingizni qo''sha olmaysiz'; end if;
+  if exists (select 1 from public.friendships where requester = t and addressee = u) then
+    update public.friendships set status = 'accepted' where requester = t and addressee = u;
+    return 'accepted';
+  end if;
+  if exists (select 1 from public.friendships where requester = u and addressee = t) then return 'exists'; end if;
+  if (select count(*) from public.friendships where requester = u and status = 'pending') >= 50 then raise exception 'Juda ko''p so''rov'; end if;
+  insert into public.friendships (requester, addressee) values (u, t);
+  return 'sent';
+end $$;
+
+create or replace function public.friend_respond(p_uid uuid, p_accept boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user();
+begin
+  if p_accept then update public.friendships set status = 'accepted' where requester = p_uid and addressee = u;
+  else delete from public.friendships where requester = p_uid and addressee = u and status = 'pending'; end if;
+end $$;
+
+create or replace function public.friend_remove(p_uid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user();
+begin
+  delete from public.friendships where (requester = u and addressee = p_uid) or (requester = p_uid and addressee = u);
+end $$;
+
+-- Xabarlar (faqat do'stlar o'rtasida; admin hammaga yozishi mumkin)
+create or replace function public.send_message(p_to uuid, p_body text) returns public.messages
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); m public.messages; b text := btrim(coalesce(p_body, ''));
+begin
+  if b = '' or char_length(b) > 500 then raise exception 'Xabar 1-500 belgi bo''lsin'; end if;
+  if not public.is_admin()
+     and not exists (select 1 from public.friendships where status = 'accepted' and ((requester = u and addressee = p_to) or (requester = p_to and addressee = u)))
+     and not exists (select 1 from public.profiles where id = p_to and is_admin) then
+    raise exception 'Faqat do''stlarga yozish mumkin';
+  end if;
+  if (select count(*) from public.messages where sender = u and created_at > now() - interval '1 minute') >= 20 then
+    raise exception 'Juda tez yozyapsiz, biroz kuting';
+  end if;
+  insert into public.messages (sender, recipient, body) values (u, p_to, b) returning * into m;
+  return m;
+end $$;
+
+create or replace function public.mark_read(p_from uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user();
+begin update public.messages set read = true where recipient = u and sender = p_from and not read; end $$;
+
+-- Masalalar
+create or replace function public.puzzle_solved(p_pid text, p_level int) returns int
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); gain int; today int;
+begin
+  if p_pid !~ '^[a-z0-9_-]{1,40}$' then raise exception 'Noto''g''ri masala'; end if;
+  if exists (select 1 from public.puzzle_solves where uid = u and pid = p_pid) then return 0; end if;
+  insert into public.puzzle_solves (uid, pid) values (u, p_pid);
+  select count(*) into today from public.puzzle_solves where uid = u and at > now() - interval '1 day';
+  gain := case when today > 30 then 0 when p_level >= 3 then 15 when p_level = 2 then 10 else 5 end;
+  if p_pid like 'daily-%' then gain := gain + 20; end if;
+  update public.profiles set puzzles = puzzles + 1, coins = coins + gain where id = u;
+  return gain;
+end $$;
+
+-- Turnirlar (arena: g'alaba 2, durang 1)
+create or replace function public.tour_join(p_tid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); t public.tournaments;
+begin
+  select * into t from public.tournaments where id = p_tid;
+  if t.id is null or t.ends_at < now() then raise exception 'Turnir tugagan'; end if;
+  insert into public.tournament_players (tid, uid) values (p_tid, u) on conflict do nothing;
+end $$;
+
+create or replace function public.tour_leave(p_tid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user();
+begin
+  delete from public.games where creator = u and tid = p_tid and status = 'waiting';
+  delete from public.tournament_players where tid = p_tid and uid = u and games = 0;
+end $$;
+
+create or replace function public.tour_match(p_tid uuid) returns public.games
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); t public.tournaments; found uuid; g public.games;
+begin
+  select * into t from public.tournaments where id = p_tid;
+  if t.id is null then raise exception 'Turnir topilmadi'; end if;
+  if now() < t.starts_at then raise exception 'Turnir hali boshlanmagan'; end if;
+  if now() > t.ends_at then raise exception 'Turnir tugagan'; end if;
+  if not exists (select 1 from public.tournament_players where tid = p_tid and uid = u) then raise exception 'Avval turnirga qo''shiling'; end if;
+  select * into g from public.games where status = 'active' and (white = u or black = u) limit 1;
+  if g.id is not null then return g; end if;
+  select x.id into found from public.games x where x.status = 'waiting' and x.tid = p_tid and x.creator <> u
+    order by x.created_at limit 1 for update skip locked;
+  if found is not null then return public.join_game(found); end if;
+  select * into g from public.games where status = 'waiting' and tid = p_tid and creator = u limit 1;
+  if g.id is not null then return g; end if;
+  delete from public.games where creator = u and status = 'waiting';
+  insert into public.games (creator, white, black, tc, base_ms, inc_ms, rated, tid)
+  values (u, case when random() < .5 then u end, null, t.tc, public._tc_base(t.tc), public._tc_inc(t.tc), true, p_tid)
+  returning * into g;
+  if g.white is null then update public.games set black = u where id = g.id returning * into g; end if;
+  return g;
+end $$;
+
+-- ============ Admin v2 ============
+create or replace function public.admin_stats() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public._need_admin();
+  return json_build_object(
+    'users', (select count(*) from public.profiles),
+    'new_users_24h', (select count(*) from public.profiles where created_at > now() - interval '24 hours'),
+    'online', (select count(*) from public.profiles where last_seen > now() - interval '5 minutes'),
+    'banned', (select count(*) from public.profiles where banned),
+    'games', (select count(*) from public.games where status in ('active','finished')),
+    'games_24h', (select count(*) from public.games where status = 'finished' and updated_at > now() - interval '24 hours'),
+    'active', (select count(*) from public.games where status = 'active'),
+    'waiting', (select count(*) from public.games where status = 'waiting'),
+    'reported', (select count(*) from public.games where reported),
+    'coins', (select coalesce(sum(coins), 0) from public.profiles),
+    'puzzles', (select count(*) from public.puzzle_solves),
+    'messages', (select count(*) from public.messages),
+    'tournaments', (select count(*) from public.tournaments where ends_at > now()));
+end $$;
+
+create or replace function public.admin_series(p_days int default 14) returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public._need_admin();
+  return (select json_agg(json_build_object('d', to_char(d, 'MM-DD'),
+      'users', (select count(*) from public.profiles where created_at::date = d::date),
+      'games', (select count(*) from public.games where status = 'finished' and updated_at::date = d::date),
+      'active', (select count(distinct x.u) from (select white u, updated_at from public.games union all select black, updated_at from public.games) x where x.updated_at::date = d::date and x.u is not null)
+    ) order by d)
+    from generate_series(current_date - (least(greatest(p_days, 1), 60) - 1), current_date, interval '1 day') d);
+end $$;
+
+create or replace function public.admin_grant_coins(p_uid uuid, p_amount int) returns int
+language plpgsql security definer set search_path = public as $$
+declare c int;
+begin
+  perform public._need_admin();
+  if abs(p_amount) > 1000000 then raise exception 'Juda katta miqdor'; end if;
+  update public.profiles set coins = greatest(0, coins + p_amount) where id = p_uid returning coins into c;
+  return c;
+end $$;
+
+create or replace function public.admin_set_vip(p_uid uuid, p_vip boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin perform public._need_admin(); update public.profiles set vip = p_vip where id = p_uid; end $$;
+
+create or replace function public.admin_set_setting(p_key text, p_value text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._need_admin();
+  if p_key !~ '^[a-z_]{1,30}$' then raise exception 'Noto''g''ri kalit'; end if;
+  insert into public.app_settings (key, value, updated_at) values (p_key, coalesce(p_value, ''), now())
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+end $$;
+
+create or replace function public.admin_create_tournament(p_name text, p_tc int, p_starts timestamptz, p_minutes int, p_prize text default '', p_coins int default 0)
+returns public.tournaments language plpgsql security definer set search_path = public as $$
+declare t public.tournaments;
+begin
+  perform public._need_admin();
+  if btrim(coalesce(p_name, '')) = '' then raise exception 'Nom kiriting'; end if;
+  if p_tc not between 0 and 4 then raise exception 'Noto''g''ri vaqt nazorati'; end if;
+  if p_minutes not between 10 and 1440 then raise exception 'Davomiylik 10-1440 daqiqa'; end if;
+  insert into public.tournaments (name, tc, starts_at, ends_at, prize, coins, created_by)
+  values (btrim(p_name), p_tc, p_starts, p_starts + make_interval(mins => p_minutes), coalesce(p_prize, ''), greatest(0, coalesce(p_coins, 0)), auth.uid())
+  returning * into t;
+  return t;
+end $$;
+
+create or replace function public.admin_delete_tournament(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._need_admin();
+  delete from public.games where tid = p_id and status = 'waiting';
+  update public.games set tid = null where tid = p_id;
+  delete from public.tournaments where id = p_id;
+end $$;
+
+-- Sovrin tangalarini 1-3 o'rinlarga bo'lish (50/30/20)
+create or replace function public.admin_pay_tournament(p_id uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare t public.tournaments; r record; i int := 0; share int[] := array[50,30,20]; out json[] := '{}';
+begin
+  perform public._need_admin();
+  select * into t from public.tournaments where id = p_id for update;
+  if t.id is null then raise exception 'Turnir topilmadi'; end if;
+  if t.paid then raise exception 'Sovrinlar allaqachon berilgan'; end if;
+  if t.ends_at > now() then raise exception 'Turnir hali tugamagan'; end if;
+  for r in select uid, score from public.tournament_players where tid = p_id and games > 0 order by score desc, wins desc, joined_at limit 3 loop
+    i := i + 1;
+    update public.profiles set coins = coins + t.coins * share[i] / 100 where id = r.uid;
+    out := out || json_build_object('uid', r.uid, 'coins', t.coins * share[i] / 100);
+  end loop;
+  update public.tournaments set paid = true where id = p_id;
+  return to_json(out);
+end $$;
+
+create or replace function public.admin_delete_message(p_id bigint) returns void
+language plpgsql security definer set search_path = public as $$
+begin perform public._need_admin(); delete from public.messages where id = p_id; end $$;
+
 -- ============ Xavfsizlik (RLS) va ruxsatlar ============
 alter table public.profiles enable row level security;
 alter table public.games enable row level security;
@@ -362,7 +750,42 @@ grant execute on function public.create_game(int, boolean, text), public.join_ga
 grant execute on function public.is_admin(), public.now_ms() to anon;
 grant execute on function public.now_ms() to authenticated;
 
+
+-- v2 jadvallar uchun qoidalar
+alter table public.rating_history enable row level security;
+alter table public.shop_items enable row level security;
+alter table public.user_items enable row level security;
+alter table public.friendships enable row level security;
+alter table public.messages enable row level security;
+alter table public.puzzle_solves enable row level security;
+alter table public.tournaments enable row level security;
+alter table public.tournament_players enable row level security;
+alter table public.app_settings enable row level security;
+drop policy if exists rh_read on public.rating_history; create policy rh_read on public.rating_history for select using (true);
+drop policy if exists si_read on public.shop_items; create policy si_read on public.shop_items for select using (true);
+drop policy if exists ui_read on public.user_items; create policy ui_read on public.user_items for select using (true);
+drop policy if exists fr_read on public.friendships; create policy fr_read on public.friendships for select using (auth.uid() in (requester, addressee));
+drop policy if exists msg_read on public.messages; create policy msg_read on public.messages for select using (auth.uid() in (sender, recipient));
+drop policy if exists ps_read on public.puzzle_solves; create policy ps_read on public.puzzle_solves for select using (auth.uid() = uid);
+drop policy if exists t_read on public.tournaments; create policy t_read on public.tournaments for select using (true);
+drop policy if exists tp_read on public.tournament_players; create policy tp_read on public.tournament_players for select using (true);
+drop policy if exists as_read on public.app_settings; create policy as_read on public.app_settings for select using (true);
+revoke all on public.rating_history, public.shop_items, public.user_items, public.friendships, public.messages,
+  public.puzzle_solves, public.tournaments, public.tournament_players, public.app_settings from anon, authenticated;
+grant select on public.rating_history, public.shop_items, public.user_items, public.tournaments, public.tournament_players, public.app_settings to anon, authenticated;
+grant select on public.friendships, public.messages, public.puzzle_solves to authenticated;
+
+grant execute on function public.heartbeat(), public.update_profile(text, text, text, text), public.buy_item(text),
+  public.friend_request(text), public.friend_respond(uuid, boolean), public.friend_remove(uuid),
+  public.send_message(uuid, text), public.mark_read(uuid), public.puzzle_solved(text, int),
+  public.tour_join(uuid), public.tour_leave(uuid), public.tour_match(uuid),
+  public.admin_series(int), public.admin_grant_coins(uuid, int), public.admin_set_vip(uuid, boolean),
+  public.admin_set_setting(text, text), public.admin_create_tournament(text, int, timestamptz, int, text, int),
+  public.admin_delete_tournament(uuid), public.admin_pay_tournament(uuid), public.admin_delete_message(bigint) to authenticated;
+grant execute on function public.online_count() to anon, authenticated;
+
 -- Onlayn yangilanishlar (Realtime)
 do $$ begin
   begin alter publication supabase_realtime add table public.games; exception when others then null; end;
+  begin alter publication supabase_realtime add table public.messages; exception when others then null; end;
 end $$;
