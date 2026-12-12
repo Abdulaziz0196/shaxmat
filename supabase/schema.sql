@@ -1601,5 +1601,45 @@ language plpgsql security definer set search_path = public as $$
 begin delete from public.tg_links where uid = public._need_user(); end $$;
 grant execute on function public.tg_status(), public.tg_link_code(), public.tg_set(boolean), public.tg_unlink() to authenticated;
 
+-- ============ Onlayn shashka ============
+alter table public.profiles add column if not exists ck_rating int not null default 1200;
+alter table public.profiles add column if not exists ck_games int not null default 0;
+alter table public.profiles add column if not exists ck_wins int not null default 0;
+create table if not exists public.ck_games (
+  id uuid primary key default gen_random_uuid(),
+  white uuid references public.profiles(id) on delete set null,
+  black uuid references public.profiles(id) on delete set null,
+  creator uuid not null references public.profiles(id) on delete cascade,
+  status text not null default 'waiting' check (status in ('waiting','active','finished','void')),
+  tc int not null default 1,
+  base_ms int not null,
+  inc_ms int not null,
+  rated boolean not null default true,
+  board jsonb not null,
+  turn smallint not null default 1,
+  moves text[] not null default '{}',
+  wtime int not null,
+  btime int not null,
+  last_move_at timestamptz,
+  quiet int not null default 0,
+  draw_by uuid,
+  result text check (result in ('1-0','0-1','1/2-1/2')),
+  reason text,
+  wdelta int, bdelta int,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now());
+create index if not exists ck_games_status on public.ck_games(status, created_at desc);
+alter table public.ck_games enable row level security;
+drop policy if exists ck_read on public.ck_games;
+create policy ck_read on public.ck_games for select using (true);
+grant select on public.ck_games to anon, authenticated;
+create or replace function public.ck_stats() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'active', (select count(*) from public.ck_games where status = 'active' and updated_at > now() - interval '2 hours'),
+    'waiting', (select count(*) from public.ck_games where status = 'waiting' and created_at > now() - interval '30 minutes'),
+    'players', (select count(*) from public.profiles where ck_games > 0)) $$;
+grant execute on function public.ck_stats() to anon, authenticated;
+
 -- PostgREST yangi funksiyalarni ko'rishi uchun
 notify pgrst, 'reload schema';

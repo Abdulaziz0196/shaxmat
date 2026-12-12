@@ -113,7 +113,7 @@ function explain(fen,u,an){
 }
 
 /* ---------- marshrutlar ---------- */
-const VIEWS=['welcome','home','play','bot','top','tours','tour','shop','profile','friends','chat','puzzles','learn','checkers','clubs','club','settings','auth','game','admin'];
+const VIEWS=['welcome','home','play','bot','top','tours','tour','shop','profile','friends','chat','puzzles','learn','checkers','ckgame','clubs','club','settings','auth','game','admin'];
 const TABOF={home:'home',welcome:'home',top:'top',tours:'tours',tour:'tours',shop:'shop',profile:'profile'};
 const TABVIEWS=['home','welcome','top','tours','shop'];
 let curView='';
@@ -145,7 +145,8 @@ async function route(){
   if(r==='puzzles'){show('puzzles');loadPuzzles(q);return}
   if(r==='pz'&&arg){show('game');openPuzzle(arg);return}
   if(r==='rush'){show('game');startRush();return}
-  if(r==='checkers'){show('checkers');if(window.SHX_CHECKERS)window.SHX_CHECKERS.mount($('#ckRoot'),{beep,toast,modal});return}
+  if(r==='checkers'){show('checkers');loadCheckers(q);return}
+  if(r==='ck'&&arg){show('ckgame');openCk(arg);return}
   if(r==='clubs'){show('clubs');loadClubs();return}
   if(r==='club'&&arg){show('club');loadClub(arg);return}
   if(r==='learn'){if(arg){show('game');openLesson(arg,parts[2]!=null?+parts[2]:null)}else{show('learn');loadLearn()}return}
@@ -405,6 +406,7 @@ async function loadTop(){
   const L=$('#topList'),P=$('#podium');
   if(!hasSrv){P.innerHTML='';L.innerHTML='<p class="mute">Server ulanmagan.</p>';return}
   L.innerHTML='<p class="mute">Yuklanmoqda</p>';
+  if(topSeg==='s'){P.innerHTML='';L.innerHTML=await ckTopHtml();return}
   if(topSeg==='k'){P.innerHTML='';try{const cl=await rpc('club_list');L.innerHTML=cl.length?cl.map((c,i)=>`<a class="li" href="#/club/${c.id}" style="text-decoration:none;color:inherit"><span class="rkn">${i<3?['🥇','🥈','🥉'][i]:i+1}</span>${avHtml({avatar:c.emblem},'sm')}<div class="grow"><b>${esc(c.name)}</b> <span class="ctag">${esc(c.tag)}</span><small>${c.members} a'zo · jamoaviy ochko ${c.pts}</small></div><span class="val">${c.power}</span></a>`).join('')+'<p class="mute" style="padding:8px">Kuch = eng kuchli 5 a\'zoning o\'rtacha reytingi. <a href="#/clubs">Barcha klublar →</a></p>':'<p class="mute">Hali klub yo\'q. <a href="#/clubs">Birinchi klubni oching →</a></p>'}catch(e){L.innerHTML=`<p class="err">${esc(errMsg(e))}</p>`}return}
   const key=topSeg==='p'?'puzzles':'rating';
   let q=sb.from('profiles').select(PCOLS+',games,wins,losses,draws,puzzles').eq('banned',false).order(key,{ascending:false}).limit(100);
@@ -529,7 +531,7 @@ async function loadProfile(name,tab){
   B.innerHTML=`<div class="phead">${avHtml(p,'xl')}<h1>${esc(p.username)}${vb(p)}</h1>
     <div class="mute">${flag(p.country)} ${esc(cname(p.country))} · ${isOn(p)?'<span style="color:var(--good)">onlayn</span>':ago(p.last_seen)}${p.is_admin?' · <span class="tag adm">admin</span>':''}${p.banned?' · <span class="tag ban">bloklangan</span>':''}</div>
     ${p.bio?`<p style="margin:4px 0;max-width:46ch">${esc(p.bio)}</p>`:''}<div id="pClub"></div>
-    <div class="stats3"><div><b class="elo">${p.rating}</b><small>ELO · #${(count||0)+1}</small></div><div><b style="color:var(--good)">${p.wins}</b><small>${t('wins')}</small></div><div><b style="color:var(--bad)">${p.losses}</b><small>${t('losses')}</small></div></div>
+    ${p.ck_games?`<div class="mute" style="font-size:13px">⛀ Shashka reytingi: <b style="color:var(--gold2)">${p.ck_rating}</b> · ${p.ck_games} o'yin · ${p.ck_wins} g'alaba</div>`:''}<div class="stats3"><div><b class="elo">${p.rating}</b><small>ELO · #${(count||0)+1}</small></div><div><b style="color:var(--good)">${p.wins}</b><small>${t('wins')}</small></div><div><b style="color:var(--bad)">${p.losses}</b><small>${t('losses')}</small></div></div>
     <div style="width:100%;max-width:420px;margin-top:6px"><div class="row" style="justify-content:space-between"><small>Daraja: <b style="color:var(--gold2)">${esc(tr.name)}</b></small><small class="mute">${tr.next?tr.need+' ochko → '+esc(tr.next):''}</small></div><div class="bar"><i style="width:${tr.pct}%"></i></div></div>
     <div class="row" style="justify-content:center;margin-top:8px">${act}</div></div>
     <div class="seg" style="margin-top:14px" id="pTabs"><button data-t="stats">${t('stats')}</button><button data-t="ach">${t('achievements')}</button><button data-t="games">${t('games')}</button></div>
@@ -1178,6 +1180,101 @@ async function tgBox(){
   const l=$('#tgLink');if(l)l.onclick=async()=>{const w=window.open('','_blank');try{const c=await rpc('tg_link_code');const u=`https://t.me/${st.bot}?start=${c}`;if(w)w.location=u;else location.href=u;toast('Telegramda "Start" ni bosing');let n=0;const T=setInterval(async()=>{n++;const s2=await rpc('tg_status').catch(()=>null);if((s2&&s2.linked)||n>40){clearInterval(T);tgBox()}},3000)}catch(x){if(w)w.close();toast(errMsg(x))}};
   const o=$('#tgOn');if(o)o.onclick=()=>{const v=!o.classList.contains('on');o.classList.toggle('on',v);rpc('tg_set',{p_on:v}).catch(x=>toast(errMsg(x)))};
   const f=$('#tgOff');if(f)f.onclick=async()=>{await rpc('tg_unlink').catch(()=>{});tgBox()};
+}
+
+/* ---------- onlayn shashka ---------- */
+const CKTC=[['3 + 2','⚡'],['5 + 3','⏱'],['10 + 5','🕐'],['15 + 10','🐢']];
+let ckTab='on',CKL={tc:1,rated:true};
+async function ckTopHtml(){const {data}=await sb.from('profiles').select(PCOLS+',ck_rating,ck_games,ck_wins').gt('ck_games',0).eq('banned',false).order('ck_rating',{ascending:false}).limit(100);
+  const d=data||[];return d.length?d.map((p,i)=>`<div class="li"${ME&&p.id===ME.id?' style="background:rgba(226,176,74,.08);border-radius:10px"':''}><span class="rkn">${i<3?['🥇','🥈','🥉'][i]:i+1}</span>${avHtml(p,'sm')}<div class="grow">${flag(p.country)} ${nmHtml(p)}<small>${p.ck_games} o'yin · ${p.ck_wins} g'alaba</small></div><span class="val">${p.ck_rating}</span></div>`).join(''):'<p class="mute" style="padding:10px">Hali reytingli shashka o\'yini o\'ynalmagan. Birinchi bo\'ling!</p>'}
+async function ckStat(){const e=$('#ckStat');if(!e||!hasSrv)return;try{const [n,s]=await Promise.all([loadOnline(),rpc('ck_stats')]);
+  e.innerHTML=`<span><i class="ldot"></i>${n??'–'} onlayn</span><span>⛀ ${s.active} ta o'yin ketmoqda</span><span>⏳ ${s.waiting} ta raqib kutmoqda</span>`}catch(x){}}
+async function loadCheckers(q){
+  if(q&&['on','bot','two','top'].includes(q))ckTab=q;
+  $$('#ckTabs button').forEach(b=>{b.classList.toggle('on',b.dataset.t===ckTab);b.onclick=()=>{ckTab=b.dataset.t;loadCheckers()}});
+  ckStat();const T=setInterval(()=>{if(!document.hidden&&curView==='checkers')ckStat()},10000);onLeave(()=>clearInterval(T));
+  const R=$('#ckRoot');
+  if(ckTab==='bot'||ckTab==='two'){window.SHX_CHECKERS.mount(R,{beep,toast,modal,mode:ckTab});return}
+  if(ckTab==='top'){R.innerHTML='<div class="card list" id="ckTop"><p class="mute">Yuklanmoqda</p></div>';$('#ckTop').innerHTML=await ckTopHtml();return}
+  if(!hasSrv){R.innerHTML='<p class="mute">Server ulanmagan.</p>';return}
+  R.innerHTML=`<div class="cols"><div class="card">
+    ${ME?`<div class="ckme">${avHtml(ME,'sm')}<b>${esc(ME.username)}</b><span class="mute">Shashka reytingi:</span><b class="elo" id="ckMyR">…</b></div>`:''}
+    <div class="lab">Vaqt nazorati</div><div class="chips" id="ckTc"></div><div class="lab">O'yin turi</div><div class="chips" id="ckRt"></div>
+    <div class="stack"><button class="btn gold big ibtn" id="ckQuick">⛀ <span>Raqib topish</span></button><button class="btn line ibtn" id="ckLink"><svg><use href="#i-link"/></svg><span>Havola orqali do'st bilan</span></button></div></div>
+    <div class="card"><h3 class="hic">⛀ <span>Ochiq o'yinlar</span></h3><div id="ckOpen"><p class="mute">Yuklanmoqda</p></div>
+    <h3 class="hic" style="margin-top:16px"><svg><use href="#i-eye"/></svg><span>Hozir o'ynalayotganlar</span></h3><div id="ckLive"></div></div></div>`;
+  const rc=()=>{chips($('#ckTc'),CKTC.map((x,i)=>[i,x[1]+' '+x[0]]),CKL.tc,v=>{CKL.tc=v;rc()});chips($('#ckRt'),[[true,'Reytingli'],[false,'Reytingsiz']],CKL.rated,v=>{CKL.rated=v;rc()})};rc();
+  if(ME)sb.from('profiles').select('ck_rating').eq('id',ME.id).maybeSingle().then(({data})=>{const e=$('#ckMyR');if(e&&data)e.textContent=data.ck_rating});
+  const act=async(path,body,btn)=>{if(needLogin())return;if(btn)btn.disabled=true;try{const g=await authApi(path,body);go('#/ck/'+g.id)}catch(e){toast(errMsg(e))}finally{if(btn)btn.disabled=false}};
+  $('#ckQuick').onclick=e=>act('/ck/quick',{tc:CKL.tc,rated:CKL.rated},e.currentTarget);
+  $('#ckLink').onclick=e=>act('/ck/create',{tc:CKL.tc,rated:CKL.rated,color:'r'},e.currentTarget);
+  const lists=async()=>{if(curView!=='checkers'||ckTab!=='on')return;
+    const since=new Date(Date.now()-30*60000).toISOString();
+    const [{data:op},{data:lv}]=await Promise.all([sb.from('ck_games').select('*').eq('status','waiting').gt('created_at',since).order('created_at',{ascending:false}).limit(30),sb.from('ck_games').select('*').eq('status','active').order('updated_at',{ascending:false}).limit(20)]);
+    const nm=await names([...(op||[]).map(g=>g.creator),...(lv||[]).flatMap(g=>[g.white,g.black])]);
+    const ckR=async ids=>{ids=[...new Set(ids.filter(Boolean))];if(!ids.length)return{};const {data}=await sb.from('profiles').select('id,ck_rating').in('id',ids);const m={};(data||[]).forEach(x=>m[x.id]=x.ck_rating);return m};
+    const cr=await ckR(Object.keys(nm));const o=$('#ckOpen'),l=$('#ckLive');if(!o)return;
+    o.innerHTML=(op||[]).length?op.map(g=>{const p=nm[g.creator]||{};const mine=ME&&g.creator===ME.id;return`<div class="li">${avHtml(p,'sm')}<div class="grow">${nmHtml(p)} <small>${cr[g.creator]||1200} · ${CKTC[g.tc][0]} · ${g.rated?'reytingli':'reytingsiz'}</small></div>${mine?`<a class="btn line sm" href="#/ck/${g.id}">Sizniki</a>`:`<button class="btn gold sm" data-j="${g.id}">O'ynash</button>`}</div>`}).join(''):'<p class="mute">Hozir ochiq o\'yin yo\'q. "Raqib topish" ni bosing, kimdir qo\'shilishini kutamiz.</p>';
+    l.innerHTML=(lv||[]).length?lv.map(g=>{const w=nm[g.white]||{},b=nm[g.black]||{};return`<a class="li" href="#/ck/${g.id}" style="text-decoration:none;color:inherit"><span>⛀</span><div class="grow"><b>${esc(w.username||'?')}</b> <small>(${cr[g.white]||1200})</small> – <b>${esc(b.username||'?')}</b> <small>(${cr[g.black]||1200})</small><small>${CKTC[g.tc][0]} · ${g.moves.length} yurish</small></div><span class="btn line sm">Kuzatish</span></a>`}).join(''):'<p class="mute">Hozir hech kim o\'ynamayapti.</p>';
+    $$('#ckOpen [data-j]').forEach(b=>b.onclick=()=>act('/ck/join',{id:b.dataset.j},b))};
+  lists();const T2=setInterval(()=>{if(!document.hidden)lists()},4000);onLeave(()=>clearInterval(T2));
+}
+let CKG=null;
+async function openCk(id){
+  const st={id,g:null,prefix:null,flip:false,names:{},cr:{},busy:false,lastN:-1};CKG=st;const CK=window.SHX_CHECKERS,T=CK._t;
+  const fmt=ms=>{ms=Math.max(0,ms);const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+  const left=g=>{if(g.status!=='active'||!g.last_move_at)return{w:g.wtime,b:g.btime};const el=Date.now()+skew-Date.parse(g.last_move_at);return g.turn===1?{w:g.wtime-el,b:g.btime}:{w:g.wtime,b:g.btime-el}};
+  const mySide=()=>{const g=st.g;return ME&&g?(g.white===ME.id?1:g.black===ME.id?-1:0):0};
+  const pbar=(uid,side)=>{const p=st.names[uid]||{};const g=st.g;const l=left(g);const t=side===1?l.w:l.b;const run=g.status==='active'&&g.turn===side&&g.last_move_at;
+    const d=g.status==='finished'?(side===1?g.wdelta:g.bdelta):null;
+    return`${avHtml(uid?p:null,'sm')}<div class="pi"><b>${uid?nmHtml(p):'<span class="mute">Raqib kutilmoqda…</span>'}</b><small>${side===1?'⚪ Oq':'⚫ Qora'} · ${st.cr[uid]||1200}${d?` <b style="color:${d>0?'var(--good)':'var(--bad)'}">${d>0?'+':''}${d}</b>`:''}</small></div><span class="clk${run?' run':''}${run&&t<20000?' low':''}" data-ckclk="${side}">${fmt(t)}</span>`};
+  const draw=()=>{const g=st.g;if(!g||CKG!==st)return;const my=mySide();
+    st.flip=(my===-1)!==!!st.flipX;const myTurn=g.status==='active'&&my&&g.turn===my;
+    const ms=myTurn?T.moves(g.board,my):[];const hot=new Set(),from=new Set();
+    ms.forEach(m=>{if(!st.prefix)from.add(m.path[0]);else if(m.path.slice(0,st.prefix.length).join()===st.prefix.join()&&m.path.length>st.prefix.length)hot.add(m.path[st.prefix.length])});
+    const must=new Set(myTurn&&!st.prefix&&ms.length&&ms[0].caps.length?[...from]:[]);
+    const B=$('#ckGB');B.className=CK.boardCls();B.innerHTML=CK.boardHtml(g.board,{flip:st.flip,hot,pth:st.prefix||[],last:g.lastSq||[],must,sel:st.prefix?st.prefix[0]:null});
+    const topSide=st.flip?1:-1;$('#ckTopP').innerHTML=pbar(topSide===1?g.white:g.black,topSide);$('#ckBotP').innerHTML=pbar(topSide===1?g.black:g.white,-topSide);
+    const who=g.turn===1?'Oq':'Qora';let S='',sub='';
+    if(g.status==='waiting'){S='Raqib kutilmoqda…';sub=ME&&g.creator===ME.id?'Havolani do\'stingizga yuboring yoki kimdir qo\'shilishini kuting.':'Qo\'shilish tugmasini bosing.'}
+    else if(g.status==='active'){S=myTurn?'Sizning navbatingiz':my?'Raqib o\'ylayapti…':who+' yuradi';sub=myTurn&&ms.length&&ms[0].caps.length?'Urish majburiy!':!g.last_move_at?'Oq birinchi yurishni 90 soniya ichida qilishi kerak.':''}
+    else if(g.status==='finished'){const R={'1-0':'Oq yutdi','0-1':'Qora yutdi','1/2-1/2':'Durang'}[g.result];const RS={resign:'taslim bo\'ldi',timeout:'vaqt tugadi',nomoves:'yurish qolmadi',agreement:'kelishuv bilan',quiet:'30 yurish urishsiz'}[g.reason]||'';
+      const won=my&&((g.result==='1-0'&&my===1)||(g.result==='0-1'&&my===-1));S=my?(g.result==='1/2-1/2'?'Durang':won?'🏆 Siz yutdingiz!':'Siz yutqazdingiz'):R;sub=R+(RS?' · '+RS:'')+(g.rated?'':' · reytingsiz')}
+    else{S="O'yin bekor qilindi";sub=g.reason==='nostart'?'Birinchi yurish qilinmadi.':''}
+    $('#ckGS').textContent=S;$('#ckGSub').textContent=sub;
+    $('#ckDrawB').hidden=!(g.status==='active'&&my&&g.draw_by&&g.draw_by!==ME.id);
+    const sh=$('#ckShare');sh.hidden=!(g.status==='waiting'&&ME&&g.creator===ME.id);if(!sh.hidden)$('#ckShareInp').value=location.origin+location.pathname+'#/ck/'+g.id;
+    $('#ckGLog').innerHTML=g.moves.length?g.moves.map((m,i)=>(i%2===0?`<b>${i/2+1}.</b> `:'')+esc(m)).join(' '):'Hali yurish yo\'q';
+    const c=$('#ckGCtl');c.innerHTML='';const mk=(t,fn,o)=>{const e=document.createElement('button');e.className='gb'+(o&&o.warn?' warn':'');e.innerHTML=t;e.onclick=fn;if(o&&o.dis)e.disabled=true;c.append(e)};
+    if(g.status==='waiting'){if(ME&&g.creator===ME.id)mk('✖<span>Bekor qilish</span>',()=>act('/ck/resign'),{warn:true});else mk('⛀<span>Qo\'shilish</span>',()=>act('/ck/join'))}
+    if(g.status==='active'&&my){mk('🏳<span>'+(g.moves.length<2?'Bekor qilish':'Taslim')+'</span>',()=>confirmBox('Taslim bo\'lish','Rostdan ham o\'yinni tugatasizmi?','Ha',()=>act('/ck/resign')),{warn:true});
+      mk('½<span>Durang</span>',()=>{act('/ck/draw',{act:'offer'});toast('Durang taklif qilindi')},{dis:g.draw_by===ME.id||g.moves.length<4})}
+    if(g.status==='finished'||g.status==='void'){mk('⛀<span>Yana o\'ynash</span>',async()=>{try{const n=await authApi('/ck/quick',{tc:g.tc,rated:g.rated});go('#/ck/'+n.id)}catch(e){toast(errMsg(e))}});mk('🏠<span>Shashka</span>',()=>go('#/checkers'))}
+    mk('⇅<span>Aylantirish</span>',()=>{st.flipX=!st.flipX;draw()});mk('🎨<span>Doska</span>',()=>CK.lookPicker(modal,draw));
+  };
+  const apply=g=>{if(!g||CKG!==st)return;const prevN=st.g?st.g.moves.length:-1;const prevS=st.g&&st.g.status;
+    g.lastSq=st.g&&st.g.lastSq;if(g.moves.length!==prevN){st.prefix=null;if(prevN>=0&&g.moves.length>prevN){const mv=g.moves[g.moves.length-1];beep(mv.includes(':')?'cap':'move');const sq=mv.split(/[-:]/).map(x=>(8-+x[1])*8+'abcdefgh'.indexOf(x[0]));g.lastSq=[sq[0],sq[sq.length-1]]}}
+    st.g=g;const ids=[g.white,g.black].filter(x=>x&&!st.names[x]);
+    if(prevS&&prevS!==g.status&&g.status==='finished')beep(mySide()&&((g.result==='1-0')===(mySide()===1))&&g.result!=='1/2-1/2'?'ok':'bad');
+    if(ids.length||(prevS!==g.status)){names([g.white,g.black]).then(n=>{Object.assign(st.names,n)});sb.from('profiles').select('id,ck_rating').in('id',[g.white,g.black].filter(Boolean)).then(({data})=>{(data||[]).forEach(x=>st.cr[x.id]=x.ck_rating);draw()})}
+    draw()};
+  const act=async(path,body)=>{if(needLogin())return;try{apply(await authApi(path,{id,...(body||{})}))}catch(e){toast(errMsg(e));load()}};
+  const load=async()=>{const {data}=await sb.from('ck_games').select('*').eq('id',id).maybeSingle();if(CKG!==st)return;if(!data){$('#ckGS').textContent="O'yin topilmadi";return}apply(data)};
+  $('#ckGB').onclick=e=>{const q=e.target.closest('[data-q]');const g=st.g;const my=mySide();if(!q||!g||st.busy||g.status!=='active'||g.turn!==my)return;const sq=+q.dataset.q;const ms=T.moves(g.board,my);
+    const send=async m=>{st.busy=true;const nb=T.apply(g.board,m);const opt={...g,board:nb,turn:-my,moves:g.moves.concat(T.mtxt(m))};st.prefix=null;apply(opt);
+      try{apply(await authApi('/ck/move',{id,path:m.path}))}catch(x){toast(errMsg(x));load()}finally{st.busy=false}};
+    if(st.prefix){const nx=st.prefix.concat(sq);const mm=ms.filter(m=>m.path.slice(0,nx.length).join()===nx.join());
+      if(mm.length){const full=mm.find(m=>m.path.length===nx.length);const ends=new Set(mm.map(m=>m.path[m.path.length-1]));if(full&&(mm.length===1||ends.size===1)){send(full);return}st.prefix=nx;draw();return}}
+    if(ms.some(m=>m.path[0]===sq)){st.prefix=[sq];draw();return}
+    st.prefix=null;draw();if(g.board[sq]&&T.side(g.board[sq])===my&&ms.length&&ms[0].caps.length)toast('Urish majburiy: boshqa dona bilan urishingiz kerak')};
+  $('#ckDY').onclick=()=>act('/ck/draw',{act:'accept'});$('#ckDN').onclick=()=>act('/ck/draw',{act:'decline'});
+  $('#ckShareCopy').onclick=()=>{const i=$('#ckShareInp');i.select();navigator.clipboard&&navigator.clipboard.writeText(i.value);toast('Nusxa olindi')};
+  $('#ckGS').textContent='Yuklanmoqda…';$('#ckGB').innerHTML='';
+  await syncSkew();await load();
+  const P=setInterval(()=>{if(!document.hidden&&!st.busy)load()},1500);
+  const C=setInterval(()=>{const g=st.g;if(!g||g.status!=='active')return;const l=left(g);$$('[data-ckclk]').forEach(e=>{const s=+e.dataset.ckclk;const t=s===1?l.w:l.b;e.textContent=fmt(t);e.classList.toggle('low',t<20000&&g.turn===s)});
+    if(g.last_move_at&&(g.turn===1?l.w:l.b)<=0&&!st.flagged){st.flagged=true;authApi('/ck/flag',{id}).then(apply).catch(()=>{}).finally(()=>setTimeout(()=>st.flagged=false,3000))}},250);
+  onLeave(()=>{clearInterval(P);clearInterval(C);if(CKG===st)CKG=null});
 }
 
 /* ---------- klublar ---------- */

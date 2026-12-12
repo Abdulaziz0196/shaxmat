@@ -7,13 +7,13 @@
 <meta name="description" content="Global Chess: onlayn shaxmat. Butun dunyo bilan o'ynang, turnirlarda qatnashing, masalalar yeching va reytingda ko'tariling.">
 <meta name="theme-color" content="#0b0d12">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png?v=33">
-<link rel="apple-touch-icon" href="icon-192.png?v=33">
+<link rel="icon" href="icon-192.png?v=34">
+<link rel="apple-touch-icon" href="icon-192.png?v=34">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="vendor/fonts.css?v=33">
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="vendor/fonts.css?v=34">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -109,7 +109,7 @@
       <a class="tile t2" href="#/play"><svg><use href="#i-pulse"/></svg><span class="olive"><i class="ldot"></i><b id="onlineBig">–</b></span><b>Saytda hozir</b><small id="onlineTxt"></small></a>
       <a class="tile t3" href="#/puzzles"><svg><use href="#i-puzzle"/></svg><b data-i="puzzles">Masalalar</b><small data-i="puzzlesSub">Mat 1-3 yurishda</small></a>
     </div>
-    <div class="duo"><a href="#/checkers" class="duoc dc1"><span>⛀</span><div><b>Shashka</b><small>Kompyuter yoki do'st bilan</small></div></a><a href="#/learn" class="duoc dc2"><span>🎓</span><div><b>Darslar</b><small>O'zbekcha, noldan</small></div></a></div>
+    <div class="duo"><a href="#/checkers" class="duoc dc1"><span>⛀</span><div><b>Shashka</b><small>Onlayn, kompyuter, do'st</small></div></a><a href="#/learn" class="duoc dc2"><span>🎓</span><div><b>Darslar</b><small>O'zbekcha, noldan</small></div></a></div>
     <div id="dailyBox"></div>
     <div id="tourBanner"></div>
     <h2 class="sec" data-i="recommend">Tavsiya</h2>
@@ -161,7 +161,7 @@
   <!-- Reyting -->
   <section class="view" id="v-top" hidden>
     <h1 class="ph" data-i="ranking">Reyting</h1>
-    <div class="seg" id="topSeg"><button data-s="g" class="on" data-i="global">Global</button><button data-s="c" data-i="myCountry">Davlatim</button><button data-s="p" data-i="puzzlers">Masalachilar</button><button data-s="k">Klublar</button></div>
+    <div class="seg" id="topSeg"><button data-s="g" class="on" data-i="global">Global</button><button data-s="c" data-i="myCountry">Davlatim</button><button data-s="p" data-i="puzzlers">Masalachilar</button><button data-s="s">Shashka</button><button data-s="k">Klublar</button></div>
     <div class="podium" id="podium"></div>
     <div class="card list" id="topList"></div>
   </section>
@@ -210,7 +210,21 @@
   <!-- Shashka -->
   <section class="view" id="v-checkers" hidden>
     <h1 class="ph">Shashka</h1>
+    <div class="lstat" id="ckStat"></div>
+    <div class="seg" id="ckTabs"><button data-t="on">🌐 Onlayn</button><button data-t="bot">🤖 Kompyuter</button><button data-t="two">👥 Ikki kishi</button><button data-t="top">🏆 Reyting</button></div>
     <div id="ckRoot"></div>
+  </section>
+  <section class="view" id="v-ckgame" hidden>
+    <div class="ck">
+      <div class="player" id="ckTopP"></div>
+      <div class="ckb" id="ckGB"></div>
+      <div class="player" id="ckBotP"></div>
+      <div class="ckst"><b id="ckGS">…</b><small class="mute" id="ckGSub"></small></div>
+      <div class="banner" id="ckDrawB" hidden><span>Raqib durang taklif qildi.</span> <span class="row"><button class="btn gold sm" id="ckDY">Qabul qilish</button><button class="btn line sm" id="ckDN">Rad etish</button></span></div>
+      <div class="gbar" id="ckGCtl"></div>
+      <div class="card" id="ckShare" hidden><div class="mute">Do'stingizga shu havolani yuboring:</div><div class="row"><input id="ckShareInp" readonly><button class="btn line sm" id="ckShareCopy">Nusxa</button></div></div>
+      <div class="card ckl"><b>Yurishlar</b><div id="ckGLog" class="mute"></div></div>
+    </div>
   </section>
 
   <!-- Klublar -->
@@ -340,11 +354,11 @@
 <script src="vendor/chess.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/webauthn.js"></script>
-<script src="config.js?v=33"></script>
-<script src="puzzles.js?v=33"></script>
-<script src="lessons.js?v=33"></script>
-<script src="checkers.js?v=33"></script>
-<script src="i18n.js?v=33"></script>
-<script src="app.js?v=33"></script>
+<script src="config.js?v=34"></script>
+<script src="puzzles.js?v=34"></script>
+<script src="lessons.js?v=34"></script>
+<script src="checkers.js?v=34"></script>
+<script src="i18n.js?v=34"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>

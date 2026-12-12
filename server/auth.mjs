@@ -1,5 +1,5 @@
 // Kichik kirish serveri (Supabase GoTrue bilan mos): ro'yxatdan o'tish, kirish, tokenni yangilash.
-import http from 'node:http';import {AsyncLocalStorage} from 'node:async_hooks';const ALS=new AsyncLocalStorage();import crypto from 'node:crypto';import pg from 'pg';import webpush from 'web-push';
+import http from 'node:http';import {AsyncLocalStorage} from 'node:async_hooks';const ALS=new AsyncLocalStorage();import crypto from 'node:crypto';import pg from 'pg';import fs from 'node:fs';import vm from 'node:vm';import webpush from 'web-push';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 const SECRET=process.env.JWT_SECRET;if(!SECRET||SECRET.length<32)throw new Error('JWT_SECRET kamida 32 belgi');
 const db=new pg.Pool({connectionString:process.env.DATABASE_URL,max:5});
@@ -128,6 +128,59 @@ setInterval(async()=>{try{
   await db.query("delete from public.tg_outbox where created_at<now()-interval '3 days'")}catch(e){}},4000);
 setInterval(()=>db.query('select public.tg_tour_remind()').catch(()=>{}),60000);
 
+// ---- Onlayn shashka: yurishlar serverda tekshiriladi ----
+let CK=null;try{const ctx={window:{}};vm.runInNewContext(fs.readFileSync(new URL('./checkers.js',import.meta.url),'utf8'),ctx);CK=ctx.window.SHX_CHECKERS._t}catch(e){console.log('checkers.js topilmadi:',e.message)}
+const CKTC=[[3,2],[5,3],[10,5],[15,10]];
+async function ckTx(fn){const c=await db.connect();try{await c.query('begin');const r=await fn(c);await c.query('commit');return r}catch(e){await c.query('rollback').catch(()=>{});throw e}finally{c.release()}}
+async function ckUser(claims){if(!claims||!claims.sub)throw[401,'Avval kiring'];const r=await db.query('select id,username,banned from public.profiles where id=$1',[claims.sub]);if(!r.rowCount)throw[401,'Profil topilmadi'];if(r.rows[0].banned)throw[403,'Hisobingiz bloklangan'];return r.rows[0]}
+const ckGet=async(c,id)=>{if(!/^[0-9a-f-]{36}$/i.test(String(id||'')))throw[404,"O'yin topilmadi"];const r=await c.query('select * from public.ck_games where id=$1 for update',[id]);if(!r.rowCount)throw[404,"O'yin topilmadi"];return r.rows[0]};
+async function ckFinish(c,g,result,reason,wt,bt){let wd=0,bd=0;
+  if(g.rated&&g.white&&g.black){const w=(await c.query('select ck_rating r,ck_games n from public.profiles where id=$1 for update',[g.white])).rows[0],b=(await c.query('select ck_rating r,ck_games n from public.profiles where id=$1 for update',[g.black])).rows[0];
+    const sw=result==='1-0'?1:result==='0-1'?0:.5,ew=1/(1+10**((b.r-w.r)/400));wd=Math.round((w.n<20?40:24)*(sw-ew));bd=Math.round((b.n<20?40:24)*((1-sw)-(1-ew)));
+    await c.query('update public.profiles set ck_rating=greatest(100,ck_rating+$2),ck_games=ck_games+1,ck_wins=ck_wins+$3 where id=$1',[g.white,wd,sw===1?1:0]);
+    await c.query('update public.profiles set ck_rating=greatest(100,ck_rating+$2),ck_games=ck_games+1,ck_wins=ck_wins+$3 where id=$1',[g.black,bd,sw===0?1:0])}
+  return (await c.query("update public.ck_games set status='finished',result=$2,reason=$3,wdelta=$4,bdelta=$5,draw_by=null,wtime=$6,btime=$7,updated_at=now() where id=$1 returning *",[g.id,result,reason,wd,bd,wt??g.wtime,bt??g.btime])).rows[0]}
+function ckLeft(g){const now=Date.now();if(g.status!=='active'||!g.last_move_at)return{w:g.wtime,b:g.btime};const el=now-new Date(g.last_move_at).getTime();return g.turn===1?{w:g.wtime-el,b:g.btime}:{w:g.wtime,b:g.btime-el}}
+async function ckCheckTime(c,g){if(g.status!=='active')return g;
+  if(!g.last_move_at){if(Date.now()-new Date(g.updated_at).getTime()>90000)return (await c.query("update public.ck_games set status='void',reason='nostart',updated_at=now() where id=$1 returning *",[g.id])).rows[0];return g}
+  const l=ckLeft(g);if(g.turn===1&&l.w<=0)return ckFinish(c,g,'0-1','timeout',0,g.btime);if(g.turn===-1&&l.b<=0)return ckFinish(c,g,'1-0','timeout',g.wtime,0);return g}
+async function ckNew(c,u,tc,rated,color){
+  const act=await c.query("select * from public.ck_games where status='active' and $1 in (white,black) limit 1",[u.id]);if(act.rowCount)return act.rows[0];
+  await c.query("update public.ck_games set status='void',reason='cancel',updated_at=now() where status='waiting' and creator=$1",[u.id]);
+  const [mi,inc]=CKTC[tc]||CKTC[1];const col=color==='w'||color==='b'?color:(Math.random()<.5?'w':'b');const base=mi*60000;
+  return (await c.query('insert into public.ck_games(white,black,creator,tc,base_ms,inc_ms,rated,board,wtime,btime) values($1,$2,$3,$4,$5,$6,$7,$8,$5,$5) returning *',[col==='w'?u.id:null,col==='b'?u.id:null,u.id,CKTC[tc]?tc:1,base,inc*1000,!!rated,JSON.stringify(CK.start())])).rows[0]}
+async function ckJoinRow(c,g,u){if(g.status!=='waiting')throw[422,"O'yin allaqachon boshlangan"];if(g.creator===u.id)throw[422,"Bu o'zingizning o'yiningiz"];
+  const busy=await c.query("select 1 from public.ck_games where status='active' and $1 in (white,black)",[u.id]);if(busy.rowCount)throw[422,"Sizda tugallanmagan shashka o'yini bor"];
+  await c.query("update public.ck_games set status='void',reason='cancel' where status='waiting' and creator=$1",[u.id]);
+  const r=(await c.query("update public.ck_games set white=coalesce(white,$2),black=coalesce(black,$2),status='active',updated_at=now() where id=$1 returning *",[g.id,u.id])).rows[0];
+  await c.query("select public._tg($1,$2,true)",[g.creator,'⛀ '+u.username+" shashka o'yiningizga qo'shildi! Tezroq kiring."]).catch(()=>{});return r}
+const CKH={
+  '/ck/create':async(b,u)=>ckTx(c=>ckNew(c,u,+b.tc,b.rated!==false,b.color)),
+  '/ck/quick':async(b,u)=>ckTx(async c=>{const tc=CKTC[+b.tc]?+b.tc:1;const rated=b.rated!==false;
+    const act=await c.query("select * from public.ck_games where status='active' and $1 in (white,black) limit 1",[u.id]);if(act.rowCount)return act.rows[0];
+    const w=await c.query("select * from public.ck_games where status='waiting' and tc=$1 and rated=$2 and creator<>$3 and created_at>now()-interval '30 minutes' order by created_at limit 1 for update skip locked",[tc,rated,u.id]);
+    return w.rowCount?ckJoinRow(c,w.rows[0],u):ckNew(c,u,tc,rated,'r')}),
+  '/ck/join':async(b,u)=>ckTx(async c=>ckJoinRow(c,await ckGet(c,b.id),u)),
+  '/ck/move':async(b,u)=>ckTx(async c=>{let g=await ckGet(c,b.id);g=await ckCheckTime(c,g);if(g.status!=='active')return g;
+    const side=g.white===u.id?1:g.black===u.id?-1:0;if(!side)throw[403,"Siz bu o'yinda emassiz"];if(g.turn!==side)throw[422,'Hozir raqib navbati'];
+    const path=Array.isArray(b.path)?b.path.map(Number):[];const ms=CK.moves(g.board,side);const m=ms.find(x=>x.path.join()===path.join());if(!m)throw[422,"Noto'g'ri yurish"];
+    const moved=g.board[m.path[0]];const nb=CK.apply(g.board,m);const l=ckLeft(g);let wt=l.w,bt=l.b;if(g.last_move_at){if(side===1)wt+=g.inc_ms;else bt+=g.inc_ms}
+    const quiet=(m.caps.length||!CK.isK(moved))?0:g.quiet+1;
+    g=(await c.query('update public.ck_games set board=$2,turn=$3,moves=array_append(moves,$4),wtime=$5,btime=$6,last_move_at=now(),quiet=$7,draw_by=null,updated_at=now() where id=$1 returning *',[g.id,JSON.stringify(nb),-side,CK.mtxt(m),Math.round(wt),Math.round(bt),quiet])).rows[0];
+    if(!CK.moves(nb,-side).length)return ckFinish(c,g,side===1?'1-0':'0-1','nomoves');
+    if(quiet>=30)return ckFinish(c,g,'1/2-1/2','quiet');return g}),
+  '/ck/resign':async(b,u)=>ckTx(async c=>{const g=await ckGet(c,b.id);
+    if(g.status==='waiting'){if(g.creator!==u.id)throw[403,'Faqat yaratuvchi bekor qiladi'];return (await c.query("update public.ck_games set status='void',reason='cancel',updated_at=now() where id=$1 returning *",[g.id])).rows[0]}
+    if(g.status!=='active')return g;const side=g.white===u.id?1:g.black===u.id?-1:0;if(!side)throw[403,"Siz bu o'yinda emassiz"];
+    if(!g.last_move_at||g.moves.length<2)return (await c.query("update public.ck_games set status='void',reason='abort',updated_at=now() where id=$1 returning *",[g.id])).rows[0];
+    const l=ckLeft(g);return ckFinish(c,g,side===1?'0-1':'1-0','resign',Math.round(l.w),Math.round(l.b))}),
+  '/ck/draw':async(b,u)=>ckTx(async c=>{const g=await ckGet(c,b.id);if(g.status!=='active')return g;if(g.white!==u.id&&g.black!==u.id)throw[403,"Siz bu o'yinda emassiz"];
+    if(b.act==='accept'){if(!g.draw_by||g.draw_by===u.id)throw[422,'Durang taklifi yo\'q'];const l=ckLeft(g);return ckFinish(c,g,'1/2-1/2','agreement',Math.round(l.w),Math.round(l.b))}
+    return (await c.query('update public.ck_games set draw_by=$2,updated_at=now() where id=$1 returning *',[g.id,b.act==='offer'?u.id:null])).rows[0]}),
+  '/ck/flag':async(b,u)=>ckTx(async c=>ckCheckTime(c,await ckGet(c,b.id))),
+};
+const ckHits=new Map();setInterval(()=>ckHits.clear(),60000);
+
 http.createServer(async(req,res)=>{ALS.enterWith(req);
   const u=new URL(req.url,'http://x');const p=u.pathname.replace(/^\/auth\/v1/,'');
   try{
@@ -155,6 +208,9 @@ http.createServer(async(req,res)=>{ALS.enterWith(req);
         return send(res,200,await session(x.rows[0]))}
       return err(res,400,'Unsupported grant type','validation_failed')}
     const claims=verify((req.headers.authorization||'').replace(/^Bearer /,''));
+    if(CKH[p]&&req.method==='POST'){const k=(claims&&claims.sub)||'x';const n=(ckHits.get(k)||0)+1;ckHits.set(k,n);if(n>240)return err(res,429,'Juda tez','over_request_rate_limit');
+      if(!CK)return err(res,503,'Shashka serveri tayyor emas','unavailable');
+      try{const u=await ckUser(claims);return send(res,200,await CKH[p](await body(req),u))}catch(e){if(Array.isArray(e))return err(res,e[0],e[1],'ck_error');console.error(e);return err(res,400,'Xatolik: '+(e.message||e),'ck_error')}}
     const ext={'/passkey/options':passkeyOptions,'/passkey/verify':passkeyVerify,'/google':google,'/methods':methods,'/turn':turnCreds,'/password':setPassword,'/admin/password':adminPassword,'/push/key':pushKey,'/push/subscribe':pushSub,'/push/unsubscribe':pushUnsub}[p];
     if(ext&&(req.method==='POST'||p==='/methods'||p==='/turn'||p==='/push/key')){
       if(limited(req))return err(res,429,"Juda ko'p urinish, bir daqiqadan keyin qayta urinib ko'ring",'over_request_rate_limit');
