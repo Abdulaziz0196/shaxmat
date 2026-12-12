@@ -86,6 +86,12 @@ body.m-online .ai-only,body.m-ai .on-only,body.guest .own-only,body.guest .tabs{
 body.guest #evalbar{visibility:hidden}
 #onInfo{margin:12px 0 0;font-size:14px}
 #onInfo b{font-weight:600}
+.clk{font:600 18px/1 Sora,Inter,sans-serif;font-variant-numeric:tabular-nums;padding:6px 10px;border-radius:8px;background:var(--btn);color:var(--ink);margin-left:6px}
+.clk[hidden]{display:none}.clk.run{background:var(--tip);color:#fff}.clk.low{color:#d03b20}.clk.run.low{background:#d03b20;color:#fff}
+.tcrow{display:grid;gap:4px;font-size:13px;color:var(--mute);margin-top:12px}
+.tcrow select{width:100%}
+#net{position:fixed;left:8px;bottom:6px;font:12px Inter,sans-serif;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:3px 10px;z-index:20;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#net:empty{display:none}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
 @media(prefers-reduced-motion:reduce){#evalfill{transition:none}.think::after{animation:none;content:"..."}}
 </style>
@@ -98,7 +104,7 @@ body.guest #evalbar{visibility:hidden}
 </div></header>
 <main>
 <section class="play">
-  <div class="who"><span class="dot" style="background:var(--acc)"></span><span id="topName">Claude</span><small id="topSub"></small><span class="cap" id="topCap"></span></div>
+  <div class="who"><span class="dot" style="background:var(--acc)"></span><span id="topName">Claude</span><small id="topSub"></small><span class="clk" id="topClk" hidden></span><span class="cap" id="topCap"></span></div>
   <div class="bw">
     <div id="evalbar" title="Pozitsiya bahosi"><div id="evalfill"></div><span id="evaltxt">0.0</span></div>
     <div class="bx">
@@ -108,7 +114,7 @@ body.guest #evalbar{visibility:hidden}
       <div class="ov" id="endOv" hidden><div class="ovc"><h3 id="endTitle"></h3><p id="endSub" style="margin:0 0 12px"></p><button class="pri" id="againBtn">Yana o'ynash</button></div></div>
     </div>
   </div>
-  <div class="who"><span class="dot" style="background:var(--tip)"></span><span>Siz</span><small id="botSub"></small><span class="cap" id="botCap"></span></div>
+  <div class="who"><span class="dot" style="background:var(--tip)"></span><span>Siz</span><small id="botSub"></small><span class="clk" id="botClk" hidden></span><span class="cap" id="botCap"></span></div>
 </section>
 <aside>
   <div class="card">
@@ -121,6 +127,10 @@ body.guest #evalbar{visibility:hidden}
       <button class="on-only" id="resignBtn">Taslim bo'lish</button>
       <button id="flipBtn">Doskani aylantirish</button>
     </div>
+    <label class="tcrow own-only">Vaqt nazorati
+      <select id="tcSel"><option value="0">Vaqtsiz</option><option value="1">3 daqiqa (+2 soniya)</option><option value="2">5 daqiqa (+3 soniya)</option><option value="3">10 daqiqa</option><option value="4">15 daqiqa (+10 soniya)</option></select>
+      <span class="note" style="margin:0">Yangi o'yindan boshlab ishlaydi. Soat ikkala tomon ham yurgandan keyin ishga tushadi. Claude bilan o'ynaganda faqat sizning soatingiz ketadi.</span>
+    </label>
     <div class="on-only" id="onInfo"></div>
     <div class="set ai-only">
       <label>Siz qaysi rangda?<select id="colorSel"><option value="w">Oq (birinchi yurasiz)</option><option value="b">Qora</option><option value="r">Tasodifiy</option></select></label>
@@ -176,38 +186,41 @@ const sample=async(input,opts)=>{
 };
 sample.hasKey=()=>!!LS('shx-key');
 
-/* Onlayn: ommaviy MQTT broker orqali (NAT muammosi yo'q, o'yin holati broker'da saqlanadi) */
-const URLS=window.SHX_MQTT_URLS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+/* Onlayn: ommaviy MQTT brokerlar orqali (bir nechta brokerga bir vaqtda ulanadi, o'yin holati brokerda saqlanadi) */
+const URLS=window.SHX_MQTT_URLS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io/mqtt'];
 const topic='shaxmat-v1/'+code+'/doc';
-let doc=null,cli=null,up=false,dirty=false,started=false,idx=0;const subs=[];
+let doc=null,started=false,gotRemote=false;const subs=[],links=[];
 const snap=()=>({id:'main',exists:!!doc,data:()=>doc,metadata:{fromCache:false,hasPendingWrites:false}});
 const notify=()=>setTimeout(()=>subs.forEach(f=>f(snap())),0);
 const keep=()=>{if(!guest)LS('shx-doc',JSON.stringify(doc))};
 const valid=d=>d&&typeof d==='object'&&!Array.isArray(d)&&Array.isArray(d.moves);
-function publish(){if(cli&&up&&doc){cli.publish(topic,JSON.stringify(doc),{retain:true,qos:1});dirty=false}else dirty=true}
+const net=document.createElement('div');net.id='net';document.body.append(net);
+function showNet(){const n=links.filter(l=>l.up).length;net.textContent=started?(n?'Aloqa: '+n+'/'+links.length+' server ulandi':'Aloqa: serverga ulanilmoqda ('+(links.map(l=>l.err).filter(Boolean)[0]||'kuting')+')'):''}
+function publish(){if(!doc)return;const p=JSON.stringify(doc);links.forEach(l=>{if(l.up)try{l.c.publish(topic,p,{retain:true,qos:1})}catch(e){}})}
 function incoming(d){
   if(!valid(d))return;
-  if(doc){const a=+d.n||1,b=+doc.n||1;if(a<b||(a===b&&d.moves.length<doc.moves.length))return}
-  if(doc&&JSON.stringify(doc)===JSON.stringify(d))return;
+  if(doc){const a=+d.n||1,b=+doc.n||1;if(a<b||(a===b&&d.moves.length<doc.moves.length))return;if(JSON.stringify(doc)===JSON.stringify(d))return}
   doc=d;keep();notify();
 }
-function open(){
-  if(typeof mqtt==='undefined'||!mqtt.connect)return;
-  const url=URLS[idx%URLS.length];let ok=false;
-  const c=mqtt.connect(url,{clientId:'shx_'+Math.random().toString(36).slice(2,12),reconnectPeriod:0,connectTimeout:8000,clean:true,keepalive:30});
-  cli=c;
-  c.on('connect',()=>{ok=true;up=true;c.subscribe(topic,{qos:1});if(!guest&&doc&&!gotRemote)setTimeout(()=>{if(!gotRemote)publish()},2500);else if(dirty)publish()});
-  c.on('message',(t,buf)=>{try{gotRemote=true;incoming(JSON.parse(buf.toString()))}catch(e){}});
-  const again=()=>{if(cli!==c)return;up=false;try{c.end(true)}catch(e){}if(!ok)idx++;setTimeout(open,ok?1500:800)};
-  c.on('close',again);c.on('error',()=>{});
+function openLink(url){
+  const l={url,up:false,err:'',c:null};links.push(l);
+  const go=()=>{
+    if(typeof mqtt==='undefined'||!mqtt.connect){l.err='mqtt kutubxonasi yuklanmadi';showNet();return}
+    let c;try{c=mqtt.connect(url,{clientId:'shx_'+Math.random().toString(36).slice(2,12),reconnectPeriod:0,connectTimeout:9000,clean:true,keepalive:30})}catch(e){l.err='ulanib bo\'lmadi';setTimeout(go,5000);return}
+    l.c=c;
+    c.on('connect',()=>{l.up=true;l.err='';c.subscribe(topic,{qos:1});showNet();if(doc&&(guest||!gotRemote)){setTimeout(()=>{if(doc&&(!gotRemote||!guest))publish()},guest?200:2500)}});
+    c.on('message',(t,buf)=>{try{gotRemote=true;incoming(JSON.parse(buf.toString()))}catch(e){}});
+    c.on('error',e=>{l.err=(e&&e.message)||'xato';showNet()});
+    c.on('close',()=>{if(l.c!==c)return;l.up=false;showNet();try{c.end(true)}catch(e){}setTimeout(go,l.err?6000:1500)});
+  };
+  go();
 }
-let gotRemote=false;
 const ref={
   set:async d=>{doc=JSON.parse(JSON.stringify(d));keep();notify();publish()},
   get:async()=>snap(),
   onSnapshot:(f)=>{subs.push(f);
     if(!guest){try{const l=JSON.parse(LS('shx-doc')||'null');if(valid(l))doc=l}catch(e){}if(doc)notify()}
-    if(!started){started=true;open();
+    if(!started){started=true;URLS.forEach(openLink);showNet();
       if(!guest)setTimeout(()=>{if(!doc&&!gotRemote)notify()},3500);
       else setTimeout(()=>{if(!doc){const s=document.querySelector('#sub');if(s)s.textContent="Xona topilmadi. Akangiz avval o'z sahifasida \"Akam bilan onlayn\" ni ochib turishi kerak, keyin havolani qayta oching."}},15000)}
     return()=>{}}
@@ -243,7 +256,15 @@ const KEY='claude-shaxmat-v1';
 const board=$('#board');
 if(typeof Chess!=='function'){$('#status').textContent='Yuklab bo\'lmadi';$('#sub').textContent='Shaxmat kutubxonasi yuklanmadi. Sahifani yangilang.';}
 const G=new Chess();
-let S={color:'w',level:2,talk:true,auto:false};
+let S={color:'w',level:2,talk:true,auto:false,tc:0};
+const TCS=[{m:0,i:0},{m:3,i:2},{m:5,i:3},{m:10,i:0},{m:15,i:10}];
+let CK=null;
+const curTC=()=>mode==='ai'?(+S.tc||0):(ON.d?+ON.d.tc||0:0);
+const tcDoc=t=>t?{tc:t,clk:{w:TCS[t].m*60000,b:TCS[t].m*60000}}:{tc:0,clk:null};
+const ckNow=c=>!CK?0:(CK.on&&G.turn()===c?CK[c]-(Date.now()-CK.at):CK[c]);
+function ckFreeze(){if(CK&&CK.on){const c=G.turn();CK[c]=Math.max(0,ckNow(c));CK.on=false}}
+const fmtClk=ms=>{ms=Math.max(0,ms);const t=Math.ceil(ms/1000);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+const myMoves=()=>{const n=G.history().length;return me==='w'?Math.ceil(n/2):Math.floor(n/2)};
 let mode='ai',OWN=true,UR=null,DB=null,myId=null,oppName='',ON={};
 let me='w',flipped=false,gid=0,busy=false,sel=null,lastMove=null,preAn=null,marks={},ended=false,arrows=[],SMP=null,aiOff=0;
 
@@ -415,7 +436,9 @@ function tryMove(from,to){
 function save(){if(mode!=='ai')return;try{localStorage.setItem(KEY,JSON.stringify({pgn:G.pgn(),me,flipped,S,marks}))}catch(e){}}
 function userMove(mv){
   if(!myTurn())return;
-  const pre=preAn;const m=G.move(mv);if(!m)return;
+  const pre=preAn;
+  if(CK&&CK.on&&G.turn()===me){CK[me]=Math.max(0,ckNow(me))+TCS[curTC()].i*1000;CK.at=Date.now();CK.on=false}
+  const m=G.move(mv);if(!m)return;
   sel=null;lastMove=m;arrows=[];$('#hintTxt').textContent='';render();save();
   if(mode==='online'){onlineMoved(m,pre);return}
   if(checkEnd())return;
@@ -423,6 +446,7 @@ function userMove(mv){
 }
 function startUserTurn(){
   busy=false;render();
+  if(mode==='ai'&&CK){CK.at=Date.now();CK.on=myMoves()>=1}
   if(mode==='online'&&!OWN){preAn=null;status(G.in_check()?'Shox! Navbat sizda':'Navbat sizda','Donani bosing yoki suring.');return}
   status(G.in_check()?'Shox! Navbat sizda':'Navbat sizda',G.in_check()?'Shohingizni himoya qiling.':'Donani bosing yoki suring.');
   const fen=G.fen(),id=gid;
@@ -540,7 +564,7 @@ function explain(fen,u,an){
 }
 function checkEnd(){
   if(!G.game_over())return false;
-  ended=true;busy=false;gid++;
+  ended=true;busy=false;gid++;ckFreeze();
   let t,s;
   const who=mode==='ai'?'Claude':(oppName||'Raqib');
   if(G.in_checkmate()){if(G.turn()===me){t='Mat. '+who+' yutdi';s='Yaxshi o\'ynadingiz. Yana bir bor urinib ko\'ramizmi?'}else{t='Mat! Siz yutdingiz';s=mode==='ai'?'Tabriklayman, Claudeni yengdingiz!':'Tabriklayman, zo\'r o\'ynadingiz!'}}
@@ -561,6 +585,7 @@ function newGame(){
   S.color=$('#colorSel').value;S.level=+$('#levelSel').value;
   me=S.color==='r'?(Math.random()<.5?'w':'b'):S.color;
   G.reset();flipped=false;lastMove=null;sel=null;arrows=[];marks={};ended=false;busy=false;preAn=null;
+  S.tc=+$('#tcSel').value||0;CK=S.tc?{w:TCS[S.tc].m*60000,b:TCS[S.tc].m*60000,at:Date.now(),on:false}:null;
   $('#endOv').hidden=true;$('#promoOv').hidden=true;$('#quality').textContent='';$('#hintTxt').textContent='';
   $('#claudeSay').textContent=me==='w'?'Yangi o\'yin! Siz oqlarda, birinchi yurish sizdan.':'Yangi o\'yin! Men oqlardaman, boshladik.';
   setEval({cp:20},'w');render();save();
@@ -601,7 +626,8 @@ function loadAi(){
   try{const d=JSON.parse(localStorage.getItem(KEY)||'null');
     if(d){Object.assign(S,d.S||{});me=d.me||'w';flipped=!!d.flipped;marks=d.marks||{};if(d.pgn&&G.load_pgn(d.pgn))restored=true}}catch(e){}
   if(!restored)me=S.color==='b'?'b':'w';
-  $('#colorSel').value=S.color;$('#levelSel').value=S.level;$('#talkChk').checked=S.talk;$('#autoChk').checked=S.auto;
+  $('#colorSel').value=S.color;$('#levelSel').value=S.level;$('#talkChk').checked=S.talk;$('#autoChk').checked=S.auto;$('#tcSel').value=S.tc||0;
+  CK=S.tc?{w:TCS[S.tc].m*60000,b:TCS[S.tc].m*60000,at:Date.now(),on:false}:null;
   const h0=G.history({verbose:true});lastMove=h0[h0.length-1]||null;
   render();setEval({cp:20},'w');
   status('Yuklanmoqda','Shaxmat dvigateli ishga tushmoqda.',true);
@@ -621,7 +647,7 @@ const userP=(async()=>{try{if(window.claude&&claude.use)UR=await claude.use('use
   document.body.classList.toggle('guest',!OWN);setModeUI(mode);
   if(!OWN&&mode!=='online')goOnline();
 })();
-const plain=d=>({moves:Array.isArray(d.moves)?d.moves.map(String):[],white:d.white||null,black:d.black||null,result:d.result||null,n:+d.n||1});
+const plain=d=>({moves:Array.isArray(d.moves)?d.moves.map(String):[],white:d.white||null,black:d.black||null,result:d.result||null,n:+d.n||1,tc:+d.tc||0,clk:d.clk&&typeof d.clk==='object'?{w:+d.clk.w||0,b:+d.clk.b||0}:null});
 function writeGame(nd){
   ON.wq=(ON.wq||Promise.resolve()).then(()=>ON.ref.set(Object.assign(nd,{t:Date.now()}))).catch(e=>{
     if(e&&e.code==='invalid_argument'){ON.ro=true;status('Yurish yuborilmadi','Sizda bu o\'yinga yozish huquqi yo\'q. Sahifa egasi sizni Share menyusida Editor sifatida taklif qilishi kerak.')}
@@ -645,7 +671,7 @@ async function onSnap(sn){
   ON.snap=sn;if(mode!=='online')return;
   if(!sn.exists){
     if(sn.metadata.fromCache)return;
-    if(OWN&&!ON.creating){ON.creating=true;await writeGame({moves:[],white:myId,black:null,result:null,n:1});ON.creating=false}
+    if(OWN&&!ON.creating){ON.creating=true;await writeGame(Object.assign({moves:[],white:myId,black:null,result:null,n:1},tcDoc(+S.tc||0)));ON.creating=false}
     else if(!OWN)status('O\'yin hali boshlanmagan','Ukangiz onlayn o\'yinni ochishini kuting.');
     return;
   }
@@ -686,6 +712,11 @@ function applyGame(d,my){
     ON.n=d.n;gid++;G.reset();for(const san of d.moves){if(!G.move(san))break}
     const h=G.history({verbose:true});lastMove=h[h.length-1]||null;sel=null;arrows=[];$('#hintTxt').textContent='';
   }
+  if(d.tc&&d.clk){
+    const k=[d.n,d.moves.length,d.clk.w,d.clk.b].join(),on=d.moves.length>=2&&!d.result&&ON.ready;
+    if(k!==ON.ckKey||!CK){ON.ckKey=k;CK={w:d.clk.w,b:d.clk.b,at:Date.now(),on}}
+    else{if(on&&!CK.on)CK.at=Date.now();CK.on=on}
+  }else CK=null;
   ended=false;$('#endOv').hidden=true;render();renderOnInfo();
   if(d.result){endOnline(d.result);return}
   if(G.game_over()){checkEnd();return}
@@ -696,18 +727,20 @@ function applyGame(d,my){
   else{ON.turnKey=key;status((oppName||'Raqib')+' o\'ylayapti','Uning yurishini kuting.',true)}
 }
 function onlineMoved(m,pre){
-  const d=plain(ON.d);d.moves=G.history();ON.d=d;ON.turnKey=d.n+':'+d.moves.length;writeGame(d);
+  const d=plain(ON.d);d.moves=G.history();
+  if(CK&&d.tc){d.clk={w:Math.round(CK.w),b:Math.round(CK.b)};CK.on=d.moves.length>=2;CK.at=Date.now();ON.ckKey=[d.n,d.moves.length,d.clk.w,d.clk.b].join()}
+  ON.d=d;ON.turnKey=d.n+':'+d.moves.length;writeGame(d);
   const ply=d.moves.length-1;
   if(!checkEnd())status((oppName||'Raqib')+' o\'ylayapti','Uning yurishini kuting.',true);
   if(OWN&&pre&&pre.fen){const fen=G.fen(),id=gid;analyze(fen,{multipv:1,skill:20,t:700}).then(an=>{if(id!==gid)return;grade(m,pre,an,ply);if(G.fen()===fen)setEval(an.lines[0],G.turn())})}
 }
 function endOnline(r){
-  ended=true;const loser=r.slice(-1);const t=loser===me?'Siz taslim bo\'ldingiz':(oppName||'Raqib')+' taslim bo\'ldi';
+  ended=true;ckFreeze();const loser=r.slice(-1),tm=r.startsWith('time');const t=tm?(loser===me?'Vaqtingiz tugadi':(oppName||'Raqib')+'ning vaqti tugadi'):(loser===me?'Siz taslim bo\'ldingiz':(oppName||'Raqib')+' taslim bo\'ldi');
   const s=loser===me?'Keyingi o\'yinda albatta yutasiz!':'G\'alaba sizniki!';
   status(t,s);$('#endTitle').textContent=t;$('#endSub').textContent=s;$('#endOv').hidden=false;render();
 }
 function onNew(){if(!ON.d||ON.ro)return;const d=ON.d;if(d.white!==myId&&d.black!==myId)return;
-  writeGame({moves:[],white:d.black||null,black:d.white||null,result:null,n:d.n+1})}
+  writeGame(Object.assign({moves:[],white:d.black||null,black:d.white||null,result:null,n:d.n+1},tcDoc(OWN?(+$('#tcSel').value||0):(+d.tc||0))))}
 let rsT=null;
 $('#resignBtn').onclick=e=>{if(!ON.ready||ended)return;const b=e.currentTarget;
   if(!rsT){b.textContent='Rostdanmi? Yana bosing';rsT=setTimeout(()=>{rsT=null;b.textContent='Taslim bo\'lish'},3000);return}
@@ -716,6 +749,23 @@ $('#onNewBtn').onclick=onNew;
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.m===mode)return;
   if(b.dataset.m==='online'){location.hash='onlayn';goOnline()}else{history.replaceState(null,'',location.pathname+location.search);loadAi()}};
 $('#againBtn').onclick=()=>mode==='ai'?newGame():onNew();
+$('#tcSel').onchange=e=>{S.tc=+e.target.value||0;if(mode==='ai')save()};
+function flagEnd(c){
+  ended=true;busy=false;gid++;stopEngine();ckFreeze();
+  const t=c===me?'Vaqtingiz tugadi':'Vaqt tugadi',s=c===me?'Claude yutdi. Keyingi safar tezroq yuring!':'Siz yutdingiz!';
+  status(t,s);$('#endTitle').textContent=t;$('#endSub').textContent=s;$('#endOv').hidden=false;render();
+}
+setInterval(()=>{
+  const bot=$('#botClk'),top=$('#topClk');
+  if(!CK){bot.hidden=top.hidden=true;return}
+  const show=(el,c)=>{const v=ckNow(c);el.hidden=false;el.textContent=fmtClk(v);el.classList.toggle('run',!!CK.on&&G.turn()===c&&!ended);el.classList.toggle('low',v<20000)};
+  show(bot,me);if(mode==='online')show(top,me==='w'?'b':'w');else top.hidden=true;
+  if(CK.on&&!ended&&ckNow(G.turn())<=0){
+    const c=G.turn();
+    if(mode==='ai'){if(c===me)flagEnd(c)}
+    else if(ON.d&&!ON.d.result&&ON.ready){const k=ON.d.n+':'+ON.d.moves.length;if(ON.flagged!==k){ON.flagged=k;const d=plain(ON.d);d.result='time-'+c;writeGame(d)}}
+  }
+},250);
 document.body.classList.add('m-ai');
 if(location.hash==='#onlayn'||location.hash.startsWith('#xona='))goOnline();else loadAi();
 }
