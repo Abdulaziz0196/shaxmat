@@ -52,7 +52,8 @@ if listening 80; then HTTP_BIND=127.0.0.1:8088; NGINX_PROXY=1; else HTTP_BIND=80
 if [ $HTTPS_PORT = 443 ]; then SITE="$DOMAIN"; URL="https://$DOMAIN"; else SITE="$DOMAIN:$HTTPS_PORT"; URL="https://$DOMAIN:$HTTPS_PORT"; echo "443-port band (masalan VPN), sayt $HTTPS_PORT-portda ochiladi."; fi
 printf 'SITE_ADDRESS=%s\nHTTP_BIND=%s\nHTTPS_BIND=%s\nHTTPS_PORT=%s\n' "$SITE" "$HTTP_BIND" "$HTTPS_PORT" "$HTTPS_PORT" > .env.web
 cat .env .env.web > .env.all
-if [ $NGINX_PROXY = 1 ]; then
+ROUTER=0; [ -f /etc/nginx/stream.d/globalchess.conf ] && ROUTER=1 && URL="https://$DOMAIN"
+if [ $NGINX_PROXY = 1 ] && [ $ROUTER = 0 ]; then
   if command -v nginx >/dev/null && [ -d /etc/nginx/conf.d ]; then
     cat > /etc/nginx/conf.d/globalchess.conf <<NG
 # Global Chess: sertifikat olish va https ga yo'naltirish uchun
