@@ -7,7 +7,7 @@ const hasSrv=!!(cfg.url&&cfg.anonKey&&window.supabase);
 const sb=hasSrv?supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const SF_URL=window.SHX_SF_URL||new URL('vendor/stockfish.js',location.href).href;
 const PZ=window.SHX_PUZZLES||[];
-const TCS=[{n:'Vaqtsiz'},{n:'3 + 2',m:3,i:2},{n:'5 + 3',m:5,i:3},{n:'10 + 0',m:10,i:0},{n:'15 + 10',m:15,i:10}];
+const TCS=[{n:'Vaqtsiz',ic:'inf'},{n:'3 + 2',m:3,i:2,ic:'bolt'},{n:'5 + 3',m:5,i:3,ic:'flame'},{n:'10 + 0',m:10,i:0,ic:'clock'},{n:'15 + 10',m:15,i:10,ic:'clock'}];
 const TCK=['Vaqtsiz','Blits','Blits','Tezkor','Tezkor'];
 const LV=[{n:'Oson',skill:1,t:250},{n:"O'rta",skill:8,t:500},{n:'Kuchli',skill:15,t:1000},{n:'Maksimal',skill:20,t:2200}];
 const GL={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'},VS='︎';
@@ -285,7 +285,7 @@ async function loadHome(){
     sb.from('profiles').select('id',{count:'exact',head:true}).gt('rating',ME.rating).eq('banned',false).then(({count})=>{const e=$('#myRank');if(e)e.textContent='#'+((count||0)+1)});
   }
   renderTop();
-  loadOnline().then(n=>{const e=$('#onlineTxt');if(e)e.textContent=n!=null?n+' '+t('online'):'Butun dunyo bilan'});
+  homeLive();const HT=setInterval(homeLive,15000);onLeave(()=>clearInterval(HT));
   // turnir banneri
   const tb=$('#tourBanner');tb.innerHTML='';
   if(hasSrv){try{const {data}=await sb.from('tournaments').select('*').gt('ends_at',new Date().toISOString()).order('starts_at').limit(1);const x=data&&data[0];
@@ -306,28 +306,48 @@ function tickCd(){$$('[data-cd]').forEach(e=>{const ms=Date.parse(e.dataset.cd)-
 cdT=setInterval(tickCd,1000);
 
 /* ---------- lobbi ---------- */
-function chips(el,items,curv,fn){el.innerHTML=items.map(([v,n])=>`<button class="chip${curv===v?' on':''}" data-v="${v}">${esc(n)}</button>`).join('');[...el.children].forEach((b,i)=>b.onclick=()=>fn(items[i][0]))}
+function chips(el,items,curv,fn){el.innerHTML=items.map(([v,n,ic])=>`<button class="chip${ic?' ic':''}${curv===v?' on':''}" data-v="${v}">${ic?svg(ic):''}${esc(n)}</button>`).join('');[...el.children].forEach((b,i)=>b.onclick=()=>fn(items[i][0]))}
 function renderChips(){
-  chips($('#tcChips'),TCS.map((x,i)=>[i,x.n]),LOBBY.tc,v=>{LOBBY.tc=v;renderChips()});
+  chips($('#tcChips'),TCS.map((x,i)=>[i,x.n,x.ic]),LOBBY.tc,v=>{LOBBY.tc=v;renderChips()});
   chips($('#ratedChips'),[[true,'Reytingli'],[false,"Do'stona"]],LOBBY.rated,v=>{LOBBY.rated=v;renderChips()});
 }
 function startLobby(){
-  renderChips();$('#lobbyNote').textContent=hasSrv?(ME?'':"O'ynash uchun avval kiring yoki ro'yxatdan o'ting."):'Server ulanmagan.';
+  renderChips();renderFil();$('#lobbyNote').textContent=hasSrv?(ME?'':"O'ynash uchun avval kiring yoki ro'yxatdan o'ting."):'Server ulanmagan.';
   if(!hasSrv){$('#openList').innerHTML='';$('#liveList').innerHTML='';return}
   loadLobby();const T=setInterval(loadLobby,4000);onLeave(()=>clearInterval(T));
 }
+let LQ='',LF='all',LDATA=null;
+const hl=n=>{n=esc(n||'?');if(!LQ)return n;const i=n.toLowerCase().indexOf(LQ.toLowerCase());return i<0?n:n.slice(0,i)+'<mark>'+n.slice(i,i+LQ.length)+'</mark>'+n.slice(i+LQ.length)};
+async function homeLive(){if(!hasSrv)return;const [n,a]=await Promise.all([loadOnline(),sb.from('games').select('id',{count:'exact',head:true}).eq('status','active').then(r=>r.count,()=>null)]);
+  if(n==null&&!homeLive.r){homeLive.r=1;setTimeout(()=>{homeLive.r=0;homeLive()},2000)}const b=$('#onlineBig'),e=$('#onlineTxt');if(b)b.textContent=n!=null?n:(ONLINE??'–');if(e)e.textContent="o'yinchi onlayn"+(a!=null?` · ${a} ta o'yin ketmoqda`:'')}
 async function loadLobby(){
   try{
-    const [o,l]=await Promise.all([
-      sb.from('games').select('id,tc,rated,created_at,creator,cr:profiles!games_creator_fkey(username,rating,avatar,vip,is_admin,country,last_seen)').eq('status','waiting').is('tid',null).order('created_at',{ascending:false}).limit(15),
-      sb.from('games').select('id,tc,rated,w:profiles!games_white_fkey(username,rating),b:profiles!games_black_fkey(username,rating)').eq('status','active').order('updated_at',{ascending:false}).limit(10)]);
-    const open=(o.data||[]).filter(g=>!ME||g.creator!==ME.id);
-    $('#openList').innerHTML=open.length?`<div class="list">${open.map(g=>`<div class="li">${avHtml(g.cr,'sm')}<div class="grow">${flag(g.cr&&g.cr.country)} ${nmHtml(g.cr)} <small>${g.cr?g.cr.rating:''} · ${esc(TCS[g.tc].n)} · ${g.rated?'reytingli':"do'stona"}</small></div><button class="btn gold sm" data-j="${g.id}">${t('join')}</button></div>`).join('')}</div>`:'<p class="mute">Hozircha ochiq o\'yin yo\'q. "Raqib topish" ni bosing, raqib kelishi bilan boshlanadi.</p>';
-    $$('#openList [data-j]').forEach(b=>b.onclick=()=>joinGame(b.dataset.j));
-    const live=l.data||[];
-    $('#liveList').innerHTML=live.length?`<div class="list">${live.map(g=>`<div class="li"><div class="grow"><b>${esc(g.w?g.w.username:'?')}</b> <small style="display:inline">${g.w?g.w.rating:''}</small> – <b>${esc(g.b?g.b.username:'?')}</b> <small style="display:inline">${g.b?g.b.rating:''}</small><small>${esc(TCS[g.tc].n)}</small></div><a class="btn line sm" href="#/g/${g.id}">${t('watch')}</a></div>`).join('')}</div>`:'<p class="mute">Hozir o\'yin yo\'q.</p>';
+    const [o,l,n]=await Promise.all([
+      sb.from('games').select('id,tc,rated,created_at,creator,cr:profiles!games_creator_fkey(id,username,rating,avatar,vip,is_admin,country,last_seen)').eq('status','waiting').is('tid',null).order('created_at',{ascending:false}).limit(40),
+      sb.from('games').select('id,tc,rated,w:profiles!games_white_fkey(username,rating),b:profiles!games_black_fkey(username,rating)').eq('status','active').order('updated_at',{ascending:false}).limit(40),loadOnline()]);
+    LDATA={open:(o.data||[]).filter(g=>!ME||g.creator!==ME.id),live:l.data||[],online:n};renderLobby();
   }catch(e){}
 }
+function renderLobby(){if(!LDATA)return;const q=LQ.toLowerCase();
+  const okF=g=>LF==='all'||(LF==='r'?g.rated:LF==='f'?!g.rated:+LF===g.tc);
+  const open=LDATA.open.filter(g=>okF(g)&&(!q||(g.cr&&g.cr.username.toLowerCase().includes(q))));
+  const live=LDATA.live.filter(g=>okF(g)&&(!q||[g.w,g.b].some(x=>x&&x.username.toLowerCase().includes(q))));
+  $('#lStat').innerHTML=`<span><i class="ldot"></i>${LDATA.online??'–'} onlayn</span><span>${svg('swords')}${LDATA.open.length} ochiq o'yin</span><span>${svg('eye')}${LDATA.live.length} ta o'yin ketmoqda</span>`;
+  $$('#lStat svg').forEach(e=>{e.style.width='16px';e.style.height='16px'});
+  $('#oCnt').textContent=open.length;$('#lCnt').textContent=live.length;
+  $('#openList').innerHTML=open.length?`<div class="list">${open.map(g=>`<div class="li">${avHtml(g.cr,'sm')}<div class="grow">${flag(g.cr&&g.cr.country)} <b>${hl(g.cr&&g.cr.username)}</b> <small>${g.cr?g.cr.rating:''} · ${esc(TCS[g.tc].n)} · ${g.rated?'reytingli':"do'stona"}</small></div><button class="btn gold sm" data-j="${g.id}">${t('join')}</button></div>`).join('')}</div>`
+    :`<p class="mute">${q||LF!=='all'?"Bunday ochiq o'yin topilmadi.":"Hozircha ochiq o'yin yo'q. \"Raqib topish\" ni bosing, raqib kelishi bilan boshlanadi."}</p>`;
+  $$('#openList [data-j]').forEach(b=>b.onclick=()=>joinGame(b.dataset.j));
+  $('#liveList').innerHTML=live.length?`<div class="list">${live.map(g=>`<div class="li"><div class="grow"><b>${hl(g.w&&g.w.username)}</b> <small style="display:inline">${g.w?g.w.rating:''}</small> – <b>${hl(g.b&&g.b.username)}</b> <small style="display:inline">${g.b?g.b.rating:''}</small><small>${esc(TCS[g.tc].n)}</small></div><a class="btn line sm" href="#/g/${g.id}">${t('watch')}</a></div>`).join('')}</div>`:`<p class="mute">${q?'Topilmadi.':"Hozir o'yin yo'q."}</p>`;
+}
+let LPT=null;
+async function lobbyPlayers(){const q=LQ.replace(/[%*,()]/g,'');const box=$('#lPlayers');if(!box)return;if(q.length<2){box.innerHTML='';return}
+  const {data}=await sb.from('profiles').select('id,username,rating,avatar,vip,is_admin,country,last_seen').ilike('username','%'+q+'%').order('last_seen',{ascending:false}).limit(6);
+  const ps=(data||[]).filter(p=>!ME||p.id!==ME.id);
+  box.innerHTML=ps.length?`<div class="lab">O'yinchilar</div><div class="list" style="margin-bottom:8px">${ps.map((p,i)=>`<div class="li">${avHtml(p,'sm')}<div class="grow">${flag(p.country)} <b>${hl(p.username)}</b><small>${p.rating} · ${isOn(p)?'<span style="color:var(--good)">onlayn</span>':ago(p.last_seen)}</small></div><a class="btn line sm" href="#/u/${encodeURIComponent(p.username)}">Profil</a><button class="btn gold sm" data-ch="${i}">Chaqirish</button></div>`).join('')}</div>`:'';
+  $$('#lPlayers [data-ch]').forEach(b=>b.onclick=()=>{if(needLogin())return;inviteToGame(ps[+b.dataset.ch])})}
+$('#lQ').oninput=e=>{LQ=e.target.value.trim();renderLobby();clearTimeout(LPT);LPT=setTimeout(lobbyPlayers,300)};
+function renderFil(){chips($('#lFil'),[['all','Hammasi'],['r','Reytingli'],['f',"Do'stona"]],LF,v=>{LF=v;renderFil();renderLobby()})}
 async function joinGame(id){if(needLogin())return;try{await rpc('join_game',{p_id:id});go('#/g/'+id)}catch(e){toast(errMsg(e));loadLobby()}}
 $('#quickBtn').onclick=async()=>{if(needLogin())return;const b=$('#quickBtn');b.disabled=true;try{const g=await rpc('quick_match',{p_tc:LOBBY.tc,p_rated:LOBBY.rated});go('#/g/'+g.id)}catch(e){toast(errMsg(e))}finally{b.disabled=false}};
 $('#friendBtn').onclick=async()=>{if(needLogin())return;const b=$('#friendBtn');b.disabled=true;try{const g=await rpc('create_game',{p_tc:LOBBY.tc,p_rated:LOBBY.rated,p_color:'r'});go('#/g/'+g.id)}catch(e){toast(errMsg(e))}finally{b.disabled=false}};
