@@ -1,5 +1,5 @@
 // Kichik kirish serveri (Supabase GoTrue bilan mos): ro'yxatdan o'tish, kirish, tokenni yangilash.
-import http from 'node:http';import crypto from 'node:crypto';import pg from 'pg';
+import http from 'node:http';import {AsyncLocalStorage} from 'node:async_hooks';const ALS=new AsyncLocalStorage();import crypto from 'node:crypto';import pg from 'pg';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 const SECRET=process.env.JWT_SECRET;if(!SECRET||SECRET.length<32)throw new Error('JWT_SECRET kamida 32 belgi');
 const db=new pg.Pool({connectionString:process.env.DATABASE_URL,max:5});
@@ -10,6 +10,8 @@ const hash=pw=>new Promise((res,rej)=>{const salt=crypto.randomBytes(16);crypto.
 const check=(pw,h)=>new Promise(res=>{const [,s,k]=String(h).split('$');if(!s||!k)return res(false);crypto.scrypt(pw,Buffer.from(s,'hex'),64,{N:16384},(e,d)=>res(!e&&crypto.timingSafeEqual(d,Buffer.from(k,'hex'))))});
 const userObj=u=>({id:u.id,aud:'authenticated',role:'authenticated',email:u.email,app_metadata:{provider:'email',providers:['email']},user_metadata:u.raw_user_meta_data||{},created_at:u.created_at});
 async function session(u){const exp=Math.floor(Date.now()/1000)+3600;const rt=crypto.randomBytes(24).toString('base64url');
+  // antichit uchun: qaysi IP dan kirganini eslab qolish (faqat admin ko'radi)
+  try{const rq=ALS.getStore();if(rq){const ip=String(rq.headers['x-forwarded-for']||rq.socket.remoteAddress||'').split(',')[0].trim();if(ip&&!/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|::ffff:127\.|fc|fd)/.test(ip))await db.query("insert into public.login_ips(uid,ip,ua) values($1,$2,$3) on conflict (uid,ip) do update set at=now(),ua=excluded.ua",[u.id,ip,String(rq.headers['user-agent']||'').slice(0,200)])}}catch(e){}
   await db.query('insert into auth.refresh_tokens(token,user_id) values($1,$2)',[rt,u.id]);
   return{access_token:sign({sub:u.id,role:'authenticated',aud:'authenticated',email:u.email,exp,iat:exp-3600}),token_type:'bearer',expires_in:3600,expires_at:exp,refresh_token:rt,user:userObj(u)}}
 const body=r=>new Promise(res=>{let d='';r.on('data',c=>{d+=c;if(d.length>1e5)r.destroy()});r.on('end',()=>{try{res(JSON.parse(d||'{}'))}catch(e){res({})}})});
@@ -101,7 +103,7 @@ async function adminPassword(b,claims){if(!claims||!claims.sub)throw[401,'Avval 
   const pw=String(b.password||'');if(pw.length<6)throw[422,'Parol kamida 6 belgi'];
   const r=await db.query('update auth.users set password_hash=$2 where id=$1::uuid returning id',[String(b.user_id||''),await hash(pw)]).catch(()=>({rowCount:0}));if(!r.rowCount)throw[404,'Foydalanuvchi topilmadi'];
   await db.query('delete from auth.refresh_tokens where user_id=$1',[r.rows[0].id]);return{ok:true}}
-http.createServer(async(req,res)=>{
+http.createServer(async(req,res)=>{ALS.enterWith(req);
   const u=new URL(req.url,'http://x');const p=u.pathname.replace(/^\/auth\/v1/,'');
   try{
     if(p==='/health')return send(res,200,{ok:true});

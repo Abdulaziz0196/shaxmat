@@ -210,6 +210,7 @@ begin
       draws = draws + (p_result = '1/2-1/2')::int where id = g.black;
     update public.games set wr = rw, br = rb, wdelta = dw, bdelta = db where id = p_id;
     insert into public.rating_history (uid, rating, game_id) values (g.white, rw + dw, p_id), (g.black, rb + db, p_id);
+    begin perform public._scan(p_id); exception when others then null; end;
     -- tangalar: g'alaba 10, durang 3, mag'lubiyat 1
     update public.profiles set coins = coins + case p_result when '1-0' then 10 when '1/2-1/2' then 3 else 1 end where id = g.white;
     update public.profiles set coins = coins + case p_result when '0-1' then 10 when '1/2-1/2' then 3 else 1 end where id = g.black;
@@ -970,6 +971,161 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.admin_set_tour_practice(uuid, boolean), public.assist_allowed(uuid) from public, anon;
 grant execute on function public.admin_set_tour_practice(uuid, boolean), public.assist_allowed(uuid) to authenticated;
+
+-- ============ Antichit: reyting o'stirish va shubhali o'yinlar ============
+create table if not exists public.login_ips (
+  uid uuid not null references public.profiles(id) on delete cascade,
+  ip text not null,
+  ua text not null default '',
+  at timestamptz not null default now(),
+  primary key (uid, ip)
+);
+create table if not exists public.flags (
+  id bigserial primary key,
+  uid uuid not null references public.profiles(id) on delete cascade,
+  other uuid references public.profiles(id) on delete set null,
+  kind text not null,
+  detail text not null default '',
+  games uuid[] not null default '{}',
+  hits int not null default 1,
+  status text not null default 'new' check (status in ('new','warned','dismissed','banned')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists flags_open on public.flags (status, updated_at desc);
+create table if not exists public.warnings (
+  id bigserial primary key,
+  uid uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 500),
+  seen boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table public.login_ips enable row level security;
+alter table public.flags enable row level security;
+alter table public.warnings enable row level security;
+revoke all on public.login_ips, public.flags, public.warnings from anon, authenticated;
+
+-- bitta ochiq (new) belgi har bir (uid, kind, other) uchun; takrorlansa sanog'i oshadi
+create or replace function public._flag(p_uid uuid, p_other uuid, p_kind text, p_detail text, p_gid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare f bigint;
+begin
+  select id into f from public.flags where uid = p_uid and kind = p_kind and other is not distinct from p_other and status = 'new' limit 1;
+  if f is null then
+    insert into public.flags (uid, other, kind, detail, games) values (p_uid, p_other, p_kind, p_detail, array[p_gid]);
+  else
+    update public.flags set detail = p_detail, hits = hits + 1, updated_at = now(),
+      games = case when p_gid = any(games) then games else (games || p_gid)[greatest(1, cardinality(games) - 18):] end where id = f;
+  end if;
+end $$;
+
+-- reytingli o'yin tugagach tekshiruv
+create or replace function public._scan(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare g public.games; win uuid; los uuid; n int; nw int; nl int; fast int; gain int; mv int; ag interval;
+begin
+  select * into g from public.games where id = p_id;
+  if g.id is null or not g.rated or g.white is null or g.black is null or g.result is null then return; end if;
+  if g.result = '1-0' then win := g.white; los := g.black; elsif g.result = '0-1' then win := g.black; los := g.white; end if;
+  -- 1) bir xil juftlik: 7 kunda 3+ reytingli o'yin, bir tomon 80%+ yutgan
+  select count(*), count(*) filter (where (result = '1-0' and white = g.white) or (result = '0-1' and black = g.white)),
+         count(*) filter (where (result = '1-0' and white = g.black) or (result = '0-1' and black = g.black))
+    into n, nw, nl from public.games
+   where status = 'finished' and rated and updated_at > now() - interval '7 days'
+     and ((white = g.white and black = g.black) or (white = g.black and black = g.white));
+  if n >= 3 and greatest(nw, nl) >= ceil(n * 0.8) then
+    perform public._flag(case when nw >= nl then g.white else g.black end, case when nw >= nl then g.black else g.white end, 'farm',
+      format('7 kunda shu raqib bilan %s ta reytingli o''yin, %s tasini yutgan', n, greatest(nw, nl)), p_id);
+    update public.flags set games = (select array_agg(id order by updated_at) from public.games
+        where status = 'finished' and rated and updated_at > now() - interval '7 days'
+          and ((white = g.white and black = g.black) or (white = g.black and black = g.white)))
+     where kind = 'farm' and status = 'new' and uid in (g.white, g.black) and other in (g.white, g.black);
+  end if;
+  if win is null then return; end if;
+  -- 2) tez taslim: yutqazgan 8 ta yurishdan kam qilib taslim bo'ldi / vaqtini tugatdi / tashlab ketdi
+  mv := cardinality(g.moves);
+  if mv <= 16 and coalesce(g.reason, '') in ('resign', 'timeout', 'abandon', 'abandoned', 'time') then
+    select count(*) into fast from public.games
+     where status = 'finished' and rated and updated_at > now() - interval '7 days' and cardinality(moves) <= 16
+       and coalesce(reason, '') in ('resign', 'timeout', 'abandon', 'abandoned', 'time')
+       and ((result = '1-0' and black = los) or (result = '0-1' and white = los));
+    if fast >= 2 then
+      perform public._flag(los, win, 'sandbag', format('7 kunda %s marta juda tez taslim bo''lgan (oxirgisi %s yurishda)', fast, (mv + 1) / 2), p_id);
+    end if;
+  end if;
+  -- 3) bir xil IP manzil (ikki telefon bitta tarmoqda bo'lishi mumkin)
+  if exists (select 1 from public.login_ips a join public.login_ips b on a.ip = b.ip
+             where a.uid = win and b.uid = los and a.at > now() - interval '30 days' and b.at > now() - interval '30 days') then
+    perform public._flag(win, los, 'sameip', 'Yutgan va yutqazgan bir xil internet manzildan (IP) kirgan', p_id);
+  end if;
+  -- 4) yangi akkauntdan yutish: yutqazgan 2 kundan yosh va 5 tadan kam o'yin
+  select now() - created_at into ag from public.profiles where id = los;
+  if ag < interval '2 days' and (select games from public.profiles where id = los) <= 5 then
+    perform public._flag(win, los, 'newacc', 'Endigina ochilgan akkauntni yutgan', p_id);
+  end if;
+  -- 5) keskin o'sish: 24 soatda +200 dan ko'p
+  select coalesce(sum(case when white = win then wdelta else bdelta end), 0) into gain from public.games
+   where status = 'finished' and rated and updated_at > now() - interval '24 hours' and (white = win or black = win);
+  if gain >= 200 then
+    perform public._flag(win, null, 'spike', format('24 soatda reyting +%s ko''tarilgan', gain), p_id);
+  end if;
+end $$;
+
+create or replace function public.admin_flags(p_status text default 'new') returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._need_admin();
+  return coalesce((select json_agg(x order by x.updated_at desc) from (
+    select f.*, p.username, p.rating, p.games as pgames, p.created_at as joined, o.username as other_name,
+      (select count(*) from public.warnings w where w.uid = f.uid) as warns
+    from public.flags f join public.profiles p on p.id = f.uid left join public.profiles o on o.id = f.other
+    where f.status = p_status order by f.updated_at desc limit 100) x), '[]'::json);
+end $$;
+create or replace function public.admin_flag_count() returns int
+language plpgsql security definer set search_path = public as $$
+begin perform public._need_admin(); return (select count(*) from public.flags where status = 'new'); end $$;
+create or replace function public.admin_flag_set(p_id bigint, p_status text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._need_admin();
+  if p_status not in ('new','warned','dismissed','banned') then raise exception 'Noto''g''ri holat'; end if;
+  update public.flags set status = p_status, updated_at = now() where id = p_id;
+end $$;
+create or replace function public.admin_warn(p_uid uuid, p_body text, p_flag bigint default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare b text := btrim(coalesce(p_body, ''));
+begin
+  perform public._need_admin();
+  if b = '' then raise exception 'Matn yozing'; end if;
+  insert into public.warnings (uid, body) values (p_uid, left(b, 500));
+  if p_flag is not null then update public.flags set status = 'warned', updated_at = now() where id = p_flag; end if;
+end $$;
+-- reytingni qaytarish: belgidagi o'yinlarni bekor qiladi
+create or replace function public.admin_void_flag(p_id bigint) returns int
+language plpgsql security definer set search_path = public as $$
+declare f public.flags; gid uuid; n int := 0;
+begin
+  perform public._need_admin();
+  select * into f from public.flags where id = p_id;
+  if f.id is null then raise exception 'Topilmadi'; end if;
+  foreach gid in array f.games loop
+    if exists (select 1 from public.games where id = gid and status = 'finished') then
+      perform public._revert(gid); update public.games set status = 'void', updated_at = now() where id = gid; n := n + 1;
+    end if;
+  end loop;
+  return n;
+end $$;
+create or replace function public.my_warnings() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(w order by w.id), '[]'::json) from (select id, body, created_at from public.warnings where uid = auth.uid() and not seen) w $$;
+create or replace function public.warning_seen(p_id bigint) returns void
+language sql security definer set search_path = public as $$
+  update public.warnings set seen = true where id = p_id and uid = auth.uid() $$;
+revoke execute on function public._flag(uuid, uuid, text, text, uuid), public._scan(uuid) from public, anon, authenticated;
+revoke execute on function public.admin_flags(text), public.admin_flag_count(), public.admin_flag_set(bigint, text), public.admin_warn(uuid, text, bigint),
+  public.admin_void_flag(bigint), public.my_warnings(), public.warning_seen(bigint) from public, anon;
+grant execute on function public.admin_flags(text), public.admin_flag_count(), public.admin_flag_set(bigint, text), public.admin_warn(uuid, text, bigint),
+  public.admin_void_flag(bigint), public.my_warnings(), public.warning_seen(bigint) to authenticated;
 
 -- PostgREST yangi funksiyalarni ko'rishi uchun
 notify pgrst, 'reload schema';

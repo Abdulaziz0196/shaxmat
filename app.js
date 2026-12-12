@@ -243,22 +243,28 @@ async function loadMe(){
   if(!session){ME=null;MYITEMS=new Set();renderTop();return}
   const [{data},{data:it}]=await Promise.all([sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle(),sb.from('user_items').select('item').eq('uid',session.user.id)]);
   ME=data||null;MYITEMS=new Set((it||[]).map(x=>x.item));renderTop();
+  if(ME){setTimeout(heartbeat,300);if(!hbT)hbT=setInterval(()=>{if(!document.hidden)heartbeat()},30000)}
 }
 function renderTop(){
   const w=$('#topRight');let h='';
   if(ME){
     h+=`<a class="coins" href="#/shop" aria-label="Tangalar">${svg('coin')}<span id="topCoins">${ME.coins}</span></a>`;
     h+=`<a class="ib" href="#/friends" aria-label="Xabarlar">${svg('chat')}${HB.unread+HB.requests?`<b class="badge">${HB.unread+HB.requests}</b>`:''}</a>`;
-    if(ME.is_admin)h+=`<a class="ib" href="#/admin" aria-label="Admin">${svg('shield')}</a>`;
+    if(ME.is_admin)h+=`<a class="ib" href="${HB.flags?'#/admin?flags':'#/admin'}" aria-label="Admin">${svg('shield')}${HB.flags?`<b class="badge red">${HB.flags}</b>`:''}</a>`;
   }else if(hasSrv)h+=`<a class="btn gold sm" href="#/login">${t('login')}</a>`;
   h+=`<a class="ib" href="#/settings" aria-label="${t('settings')}">${svg('gear')}</a>`;
   w.innerHTML=h;
   const fb=$('#frBadge');if(fb){fb.hidden=!(HB.unread+HB.requests);fb.textContent=HB.unread+HB.requests}
 }
-let hbT=null;
+let hbT=null,warnOpen=false;
+async function showWarnings(){if(warnOpen||!ME)return;let w=[];try{w=await rpc('my_warnings')}catch(e){return}if(!w||!w.length)return;const x=w[0];warnOpen=true;
+  modal(`<div class="warnm"><div class="wi">⚠️</div><h3>Admin ogohlantirishi</h3><p>${esc(x.body)}</p><small class="mute">${new Date(x.created_at).toLocaleString()}</small><button class="btn gold" id="wOk">Tushundim</button></div>`,b=>{
+    $('#modal').onclick=null;b.querySelector('#wOk').onclick=async()=>{try{await rpc('warning_seen',{p_id:x.id})}catch(e){}$('#modal').hidden=true;warnOpen=false;setTimeout(showWarnings,400)}})}
 async function heartbeat(){
   if(!ME)return;
-  try{const r=await rpc('heartbeat');const prev=HB.unread;HB=r;if(ME.coins!==r.coins){ME.coins=r.coins}renderTop();if(r.unread>prev)notify('Global Chess','Sizga yangi xabar keldi')}catch(e){}
+  try{const r=await rpc('heartbeat');const prev=HB.unread,pf=HB.flags||0;HB=r;if(ME.coins!==r.coins){ME.coins=r.coins}
+    if(ME.is_admin){try{HB.flags=await rpc('admin_flag_count')}catch(e){HB.flags=0}if(HB.flags>pf){toast(`⚠️ Yangi shubhali holat: ${HB.flags} ta`);notify('Global Chess','Yangi shubhali o\'yinchi aniqlandi')}const fb=$('#flBadge');if(fb){fb.hidden=!HB.flags;fb.textContent=HB.flags}}
+    renderTop();if(r.unread>prev)notify('Global Chess','Sizga yangi xabar keldi');showWarnings()}catch(e){}
 }
 if(hasSrv)sb.auth.onAuthStateChange((ev)=>{
   if(ev==='INITIAL_SESSION'||ev==='SIGNED_IN'||ev==='TOKEN_REFRESHED')return;
@@ -1135,7 +1141,35 @@ function bars(data,key,cls){const mx=Math.max(1,...data.map(d=>d[key]));return`<
 async function loadAdmin(tab){
   admTab=tab||admTab;$$('#admTabs button').forEach(b=>b.classList.toggle('on',b.dataset.a===admTab));
   const B=$('#admBox');B.innerHTML='<p class="mute">Yuklanmoqda</p>';
-  try{await({dash:admDash,users:admUsers,games:admGames,tours:admTours,ann:admAnn,msg:admMsg}[admTab])(B)}catch(e){B.innerHTML=`<p class="err">${esc(errMsg(e))}</p>`}
+  try{await({dash:admDash,flags:admFlags,users:admUsers,games:admGames,tours:admTours,ann:admAnn,msg:admMsg}[admTab])(B)}catch(e){B.innerHTML=`<p class="err">${esc(errMsg(e))}</p>`}
+}
+const FLK={farm:["Bir raqibdan ko'p yutish",'Ikki akkaunt (ko\'pincha ikki telefon) bir-biriga qarshi o\'ynab, biri ataylab yutqazayotgan bo\'lishi mumkin.'],
+  sandbag:["Ataylab tez yutqazish",'O\'yinchi bir necha marta juda erta taslim bo\'lgan yoki vaqtini tugatgan. Boshqa akkauntga reyting "berayotgan" bo\'lishi mumkin.'],
+  sameip:["Bir xil tarmoq/qurilma",'Yutgan va yutqazgan bir xil IP manzildan kirgan. Bir uydagi aka-uka ham bo\'lishi mumkin, o\'yinlarini ko\'rib chiqing.'],
+  newacc:["Yangi akkauntni yutish",'Endigina ochilgan akkauntni yutgan. Reyting uchun maxsus ochilgan akkaunt bo\'lishi mumkin.'],
+  spike:["Keskin reyting o'sishi",'24 soat ichida reyting juda tez ko\'tarilgan. O\'yinlarini Tahlil bilan tekshirib ko\'ring.']};
+let flStat='new';
+async function admFlags(B){
+  const L=await rpc('admin_flags',{p_status:flStat});
+  const seg=[['new','Yangi'],['warned','Ogohlantirilgan'],['banned','Bloklangan'],['dismissed','Yopilgan']];
+  B.innerHTML=`<div class="seg" id="flSeg" style="margin-bottom:12px">${seg.map(([k,n])=>`<button data-s="${k}" class="${k===flStat?'on':''}">${n}</button>`).join('')}</div>
+   <p class="mute" style="margin:0 0 10px;font-size:13px">Tizim har bir reytingli o'yindan keyin avtomatik tekshiradi: bir raqibdan ko'p yutish, ataylab tez yutqazish, bir xil tarmoq, yangi akkaunt va keskin o'sish. Yangi holat chiqsa, sizga shu yerda va qalqon belgisida xabar keladi.</p>
+   ${L.length?L.map(f=>{const k=FLK[f.kind]||[f.kind,''];return`<div class="ucard flc"><div class="row" style="justify-content:space-between;gap:8px"><b>${esc(f.username)}</b><span class="tag ${f.kind==='farm'||f.kind==='sameip'?'ban':'gold'}">${esc(k[0])}</span></div>
+     <div style="font-size:14px">${esc(f.detail)}${f.other_name?` · raqib: <a href="#/u/${encodeURIComponent(f.other_name)}">${esc(f.other_name)}</a>`:''}</div>
+     <div class="mute" style="font-size:12px">${esc(k[1])}</div>
+     <div class="mute" style="font-size:12px">Reyting ${f.rating} · ${f.pgames} o'yin · ro'yxat: ${new Date(f.joined).toLocaleDateString()} · takror: ${f.hits} · avvalgi ogohlantirishlar: ${f.warns} · oxirgi: ${ago(f.updated_at)}</div>
+     <div class="row" style="flex-wrap:wrap;gap:6px">${(f.games||[]).slice(-6).map((g,i)=>`<a class="btn line sm" href="#/g/${g}?ana">O'yin ${i+1}</a>`).join('')}</div>
+     <div class="ua"><button class="btn gold sm" data-fw="${f.id}">Ogohlantirish</button><button class="btn line sm" data-fv="${f.id}">Reytingni qaytarish</button><button class="btn red sm" data-fb="${f.id}">Bloklash</button>${f.status==='new'?`<button class="btn line sm" data-fd="${f.id}">Shubha yo'q</button>`:`<button class="btn line sm" data-fn="${f.id}">Qayta ochish</button>`}<a class="btn line sm" href="#/chat/${encodeURIComponent(f.username)}">Xabar</a></div></div>`}).join(''):'<p class="mute">Bu bo\'limda hozircha hech narsa yo\'q.</p>'}`;
+  $$('#flSeg button').forEach(b=>b.onclick=()=>{flStat=b.dataset.s;admFlags(B)});
+  const F=id=>L.find(x=>String(x.id)===String(id));const re=()=>{heartbeat();admFlags(B)};
+  $$('#admBox [data-fw]').forEach(b=>b.onclick=()=>{const f=F(b.dataset.fw),k=FLK[f.kind]||[f.kind];
+    const txt=`Hurmatli ${f.username}! Tizim o'yinlaringizda qoidabuzarlikka o'xshash holatni aniqladi: ${k[0].toLowerCase()} (${f.detail}). Reytingni sun'iy ko'tarish yoki ataylab yutqazib berish taqiqlanadi. Takrorlansa, reytingingiz qaytariladi va akkaunt bloklanadi.`;
+    modal(`<h3>Ogohlantirish: ${esc(f.username)}</h3><p class="mute" style="font-size:13px">O'yinchi saytga kirganda shu matn qizil oynada chiqadi va "Tushundim" ni bosmaguncha yopilmaydi.</p><textarea id="wTx" rows="6" maxlength="500">${esc(txt)}</textarea><div class="stack" style="margin-top:10px"><button class="btn gold" id="wSend">Yuborish</button><button class="btn line" data-close>Bekor qilish</button></div>`,m=>{
+      m.querySelector('#wSend').onclick=async()=>{try{await admDo('admin_warn',{p_uid:f.uid,p_body:m.querySelector('#wTx').value,p_flag:f.id},'Ogohlantirish yuborildi');$('#modal').hidden=true;re()}catch(e){}}})});
+  $$('#admBox [data-fv]').forEach(b=>b.onclick=()=>confirmBox('Reytingni qaytarish',"Shu holatdagi o'yinlar bekor qilinadi va ikkala o'yinchining reyting o'zgarishlari qaytariladi.",'Qaytarish',async()=>{try{const n=await rpc('admin_void_flag',{p_id:+b.dataset.fv});toast(`${n} ta o'yin bekor qilindi`);re()}catch(e){toast(errMsg(e))}}));
+  $$('#admBox [data-fb]').forEach(b=>b.onclick=()=>{const f=F(b.dataset.fb);confirmBox('Bloklash',`${f.username} o'ynay olmaydi, faol o'yinlari bekor qilinadi.`,'Bloklash',async()=>{try{await rpc('admin_set_banned',{p_uid:f.uid,p_banned:true});await rpc('admin_flag_set',{p_id:f.id,p_status:'banned'});toast('Bloklandi');re()}catch(e){toast(errMsg(e))}})});
+  $$('#admBox [data-fd]').forEach(b=>b.onclick=()=>admDo('admin_flag_set',{p_id:+b.dataset.fd,p_status:'dismissed'},'Yopildi').then(re,()=>{}));
+  $$('#admBox [data-fn]').forEach(b=>b.onclick=()=>admDo('admin_flag_set',{p_id:+b.dataset.fn,p_status:'new'},'Qayta ochildi').then(re,()=>{}));
 }
 async function admDash(B){
   const [st,se,{data:top}]=await Promise.all([rpc('admin_stats'),rpc('admin_series',{p_days:14}),sb.from('profiles').select(PCOLS).eq('banned',false).order('rating',{ascending:false}).limit(5)]);
@@ -1275,7 +1309,6 @@ function applyWinter(){const on=winterOn()&&!SET.light;document.documentElement.
   applyTheme();applyI18n();
   $('#cfgBanner').hidden=hasSrv;
   if(hasSrv){try{await loadMe()}catch(e){}loadSettingsAnn();}
-  if(ME){heartbeat();hbT=setInterval(()=>{if(!document.hidden)heartbeat()},30000)}
   route();
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();

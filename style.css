@@ -480,3 +480,7 @@ html.hats .mp::before{content:"";position:absolute;width:62%;height:52%;left:40%
 .pc{filter:drop-shadow(0 .6cqw .5cqw rgba(0,0,0,.35))}
 #bsnow{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
 .mini{isolation:isolate}.mp{z-index:1}
+
+.badge.red{background:#ef4444;color:#fff}
+.flc{display:grid;gap:8px;border-left:3px solid #ef4444}
+.warnm{display:grid;gap:10px;text-align:center}.warnm .wi{font-size:44px}.warnm h3{color:#fca5a5;font-size:20px}.warnm p{margin:0;line-height:1.5}
