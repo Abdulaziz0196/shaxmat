@@ -359,6 +359,7 @@ async function loadTop(){
 /* ---------- turnirlar ---------- */
 const tStat=x=>{const n=Date.now();return n<Date.parse(x.starts_at)?'soon':n<Date.parse(x.ends_at)?'live':'done'};
 function stageTag(x){return x.stage==='qual'?'<span class="tag">SARALASH</span> ':x.stage==='final'?'<span class="tag gold">FINAL</span> ':''}
+function prizeStr(){return [1,2,3].map(i=>{const v=$('#tP'+i).value.trim();return v?i+"-o'rin "+v:''}).filter(Boolean).join(', ')}
 function locAdd(v,min){const d=new Date(new Date(v).getTime()+min*60000);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 async function loadTours(){
   const B=$('#tourList');if(!hasSrv){B.innerHTML='<p class="mute">Server ulanmagan.</p>';return}
@@ -593,9 +594,61 @@ function loadSettings(){
 let GS=null,pollT=null,tickT=null,chan=null;
 const opp=c=>c==='w'?'b':'w';
 function newGS(kind){return{kind,id:null,g:null,chess:new Chess(),me:null,flip:false,sel:null,view:null,arrows:[],hl:[],nm:{},sending:false,busy:false,over:false,anchor:null,claimT:0,showEnd:false,verified:null,lvl:1,hint:'',rs:null,ana:null}}
-function stopGame(){clearInterval(pollT);clearInterval(tickT);pollT=tickT=null;if(chan&&sb){try{sb.removeChannel(chan)}catch(e){}}chan=null;GS=null;$('#endOv').hidden=true;$('#promoOv').hidden=true;$('#anaCard').hidden=true;$('#anaBox').innerHTML=''}
+function stopGame(){['gcCard','voteCard','adBar'].forEach(x=>{const e=$('#'+x);if(e)e.hidden=true});clearInterval(pollT);clearInterval(tickT);pollT=tickT=null;if(chan&&sb){try{sb.removeChannel(chan)}catch(e){}}chan=null;GS=null;$('#endOv').hidden=true;$('#promoOv').hidden=true;$('#anaCard').hidden=true;$('#anaBox').innerHTML=''}
 function setupBoard(){boardVars($('#bx'),ME?ME.board:'classic')}
 async function syncSkew(){try{const t0=Date.now();const ms=await rpc('now_ms');skew=Number(ms)-(t0+Date.now())/2}catch(e){}}
+/* ---------- o'yin chati, ovoz berish, reklama ---------- */
+let ADS=null,adI=0;
+async function loadAds(){if(ADS||!hasSrv)return ADS||[];try{const {data}=await sb.from('app_settings').select('value').eq('key','ads').maybeSingle();ADS=JSON.parse((data&&data.value)||'[]')}catch(e){ADS=[]}return ADS}
+function adHtml(a){const t=esc(a.t||'');return a.u?`<a href="${esc(a.u)}" target="_blank" rel="noopener sponsored">${t}</a>`:`<span>${t}</span>`}
+async function startAds(){
+  const bar=$('#adBar');if(!bar)return;const ads=await loadAds();if(!ads.length||curView!=='game'){bar.hidden=true;return}
+  const showAd=()=>{const a=ads[adI++%ads.length];bar.classList.remove('in');setTimeout(()=>{bar.innerHTML=`<small>Reklama</small>${adHtml(a)}`;bar.classList.add('in')},150)};
+  bar.hidden=false;showAd();if(ads.length>1){const T=setInterval(()=>{if(!document.hidden)showAd()},7000);onLeave(()=>clearInterval(T))}
+}
+let GC={gid:null,ch:'p',last:0,msgs:[],votes:null};
+function gcInit(id){
+  GC={gid:id,ch:'p',last:0,msgs:[],votes:null};$('#gcList').innerHTML='';
+  const tick=()=>{if(!document.hidden&&GS&&GS.id===id)gcPoll()};const T=setInterval(tick,3000);onLeave(()=>{clearInterval(T);GC.gid=null});
+  $$('#gcTabs button').forEach(b=>b.onclick=()=>{GC.ch=b.dataset.c;gcRender()});
+  $('#gcF').onsubmit=async e=>{e.preventDefault();const inp=$('#gcIn'),v=inp.value.trim();if(!v)return;if(needLogin())return;
+    try{await rpc('game_say',{p_gid:id,p_ch:GC.ch,p_body:v});inp.value='';gcPoll()}catch(x){toast(errMsg(x))}};
+  $$('#voteCard [data-v]').forEach(b=>b.onclick=async()=>{if(needLogin())return;try{GC.votes=await rpc('game_vote',{p_gid:id,p_side:b.dataset.v});beep('ok');gcRender()}catch(x){toast(errMsg(x))}});
+  gcPoll();
+}
+async function gcPoll(){
+  const id=GC.gid;if(!id||!hasSrv)return;
+  try{
+    const [{data},v]=await Promise.all([sb.from('game_chat').select('*').eq('gid',id).gt('id',GC.last).order('id').limit(100),rpc('game_vote_count',{p_gid:id}).catch(()=>null)]);
+    if(GC.gid!==id)return;
+    if(data&&data.length){const need=data.map(m=>m.uid).filter(u=>!GS.nm[u]);if(need.length)Object.assign(GS.nm,await names([...new Set(need)]));
+      const fresh=data.filter(m=>!GC.msgs.some(x=>x.id===m.id));GC.msgs.push(...fresh);GC.last=Math.max(GC.last,...data.map(m=>m.id));
+      if(fresh.some(m=>!ME||m.uid!==ME.id))beep('move')}
+    if(v)GC.votes=v;gcRender();
+  }catch(e){}
+}
+function gcRender(){
+  const g=GS&&GS.g;const card=$('#gcCard'),vc=$('#voteCard');if(!card||!g)return;
+  const show=hasSrv&&g.status!=='waiting';card.hidden=!show;vc.hidden=!show||!(g.status==='active'||(GC.votes&&(GC.votes.w+GC.votes.b)>0));if(!show)return;
+  const player=!!GS.me,active=g.status==='active';
+  const canW=!(player&&active);if(!canW&&GC.ch==='w')GC.ch='p';
+  const tb=$$('#gcTabs button');tb.forEach(b=>{b.classList.toggle('on',b.dataset.c===GC.ch);if(b.dataset.c==='w')b.hidden=!canW});
+  const cnt=c=>GC.msgs.filter(m=>m.ch===c).length;tb[0].textContent=`O'yinchilar${cnt('p')?' ('+cnt('p')+')':''}`;tb[1].textContent=`Tomoshabinlar${cnt('w')?' ('+cnt('w')+')':''}`;
+  const L=$('#gcList'),atBottom=L.scrollHeight-L.scrollTop-L.clientHeight<40;
+  const ms=GC.msgs.filter(m=>m.ch===GC.ch);
+  L.innerHTML=ms.length?ms.map(m=>{const n=GS.nm[m.uid],side=m.uid===g.white?'w':m.uid===g.black?'b':'';return`<div class="gm${ME&&m.uid===ME.id?' me':''}"><b>${side?`<i class="pc ${side}"></i>`:''}${esc(n?n.username:'?')}</b> ${esc(m.body)}</div>`}).join(''):`<p class="mute" style="margin:6px 0">${GC.ch==='p'?"O'yinchilar hali yozmadi.":"Tomoshabinlar chati. O'yin davomida o'yinchilar buni ko'rmaydi."}</p>`;
+  if(atBottom)L.scrollTop=L.scrollHeight;
+  const canWrite=ME&&(GC.ch==='p'?player:canW);
+  $('#gcF').hidden=!canWrite;
+  $('#gcNote').textContent=!ME?"Yozish uchun kiring.":GC.ch==='p'&&!player?"Bu chatga faqat o'yinchilar yozadi. Siz Tomoshabinlar chatida yozishingiz mumkin.":player&&active?"Tomoshabinlar chati o'yin tugagach ochiladi.":'';
+  // ovozlar
+  const v=GC.votes||{w:0,b:0,mine:null},tot=v.w+v.b,pw=tot?Math.round(v.w*100/tot):50;
+  const nw=GS.nm[g.white],nb=GS.nm[g.black];
+  $('#vW').style.width=pw+'%';$('#vTxt').textContent=tot?`${pw}% – ${100-pw}% · ${tot} ovoz`:"Hali ovoz yo'q";
+  const canVote=active&&!player;
+  $$('#voteCard [data-v]').forEach(b=>{const s=b.dataset.v,nm=s==='w'?nw:nb;b.innerHTML=`<i class="pc ${s}"></i>${esc(nm?nm.username:(s==='w'?'Oq':'Qora'))}`;b.disabled=!canVote;b.classList.toggle('gold',v.mine===s);b.classList.toggle('line',v.mine!==s)});
+  $('#vNote').textContent=player&&active?"Tomoshabinlar kim yutishini taxmin qilmoqda.":!active?"O'yin tugadi.":v.mine?"Ovozingizni o'zgartirishingiz mumkin.":'Kim yutadi deb o\'ylaysiz?';
+}
 async function openLive(id){
   GS=newGS('live');GS.id=id;const my=GS;setupBoard();
   status('Yuklanmoqda','');await syncSkew();
@@ -607,6 +660,7 @@ async function openLive(id){
   }catch(e){status('Xatolik',errMsg(e));return}
   if(my!==GS)return;
   pollT=setInterval(refreshLive,1500);tickT=setInterval(tick,200);
+  gcInit(id);startAds();
   try{chan=sb.channel('game-'+id).on('postgres_changes',{event:'*',schema:'public',table:'games',filter:'id=eq.'+id},p=>{if(p.new&&p.new.id===id&&my===GS)applyRow(p.new)}).subscribe()}catch(e){}
 }
 async function refreshLive(){
@@ -634,7 +688,7 @@ async function applyRow(row,first){
   my.anchor=row.last_move_at?{w:row.wtime,b:row.btime,at:Date.parse(row.last_move_at)-skew}:null;
   if(old&&old.status==='active'&&row.status!=='active'){my.showEnd=true;beep('end');if(my.me){loadMe()}verifyEnd()}
   if(row.status==='finished'||row.status==='void')my.over=true;
-  render();
+  render();if(GC.gid===my.id)gcRender();
 }
 function verifyEnd(){
   const my=GS;if(!my||!my.g||my.g.status!=='finished'||my.verified)return;my.verified=true;
@@ -856,7 +910,7 @@ async function doMove(mv){
 /* ---------- mashq ---------- */
 function startPractice(){
   if(location.hash!=='#/bot/play'){history.replaceState(null,'','#/bot/play')}
-  leave.forEach(f=>{try{f()}catch(e){}});leave=[];stopGame();GS=newGS('practice');GS.lvl=BOT.lvl;
+  leave.forEach(f=>{try{f()}catch(e){}});leave=[];stopGame();GS=newGS('practice');startAds();GS.lvl=BOT.lvl;
   const c=BOT.col;GS.me=c==='r'?(Math.random()<.5?'w':'b'):c;
   show('game');setupBoard();$('#endOv').hidden=true;GS.g=null;
   render();if(GS.me==='b')practiceEngine();
@@ -1024,7 +1078,10 @@ async function admTours(B){
     <label class="f cupf">Final davomiyligi (daqiqa)<input id="tFM" type="number" min="10" max="1440" value="60"></label>
     <label class="f cupf">Finalga nechta kishi chiqadi<select id="tSz">${[4,8,16,32].map(n=>`<option${n===8?' selected':''}>${n}</option>`).join('')}</select></label>
     <label class="f">Qo'shimcha tanga sovrini (ixtiyoriy)<input id="tC" type="number" min="0" value="0"></label></div>
-    <label class="f"><span id="tPL">Final sovrini (o'yinchilarga ko'rinadi)</span><input id="tP" maxlength="80" value="1-o'rin 300 000 so'm, 2-o'rin 200 000 so'm, 3-o'rin 100 000 so'm"></label>
+    <div class="f"><span id="tPL">Final sovrini (o'yinchilarga ko'rinadi)</span>
+      <div class="pzr"><b>🥇</b><input id="tP1" maxlength="40" value="300 000 so'm"></div>
+      <div class="pzr"><b>🥈</b><input id="tP2" maxlength="40" value="200 000 so'm"></div>
+      <div class="pzr"><b>🥉</b><input id="tP3" maxlength="40" value="100 000 so'm"></div></div>
     <p class="mute" style="margin:0">Kirish bepul. Sovrinni o'zingiz berasiz: turnir tugagach g'oliblar ro'yxati shu yerda chiqadi, ular bilan chatda bog'lanasiz.</p>
     <button class="btn gold">Turnir yaratish</button></form>
     <h3 style="margin-top:14px">Turnirlar</h3>${(data||[]).map(x=>{const s=tStat(x),ps=byT[x.id]||[];return`<div class="ucard"><div class="row" style="justify-content:space-between"><b>${stageTag(x)}${esc(x.name)}</b><span class="tag ${s==='live'?'live':s==='soon'?'gold':''}">${s==='live'?'JONLI':s==='soon'?'TEZ ORADA':'TUGADI'}</span></div>
@@ -1034,8 +1091,8 @@ async function admTours(B){
   let kind='cup';const setKind=k=>{kind=k;$$('#tKind button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));$$('#tF .cupf').forEach(e=>e.hidden=k!=='cup');$('#tSL').textContent=k==='cup'?'Saralash boshlanishi':'Boshlanishi';$('#tML').textContent=k==='cup'?'Saralash davomiyligi (daqiqa)':'Davomiyligi (daqiqa)';$('#tPL').textContent=k==='cup'?"Final sovrini (o'yinchilarga ko'rinadi)":"Sovrin (o'yinchilarga ko'rinadi)";$('#tM').max=k==='cup'?10080:1440};
   $$('#tKind button').forEach(b=>b.onclick=()=>setKind(b.dataset.k));setKind('cup');
   const syncF=()=>{$('#tFS').value=locAdd($('#tS').value,(+$('#tM').value||60)+30)};$('#tS').onchange=syncF;$('#tM').onchange=syncF;
-  $('#tF').onsubmit=async e=>{e.preventDefault();if(kind==='cup'){try{await admDo('admin_create_cup',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_q_starts:new Date($('#tS').value).toISOString(),p_q_minutes:+$('#tM').value,p_f_starts:new Date($('#tFS').value).toISOString(),p_f_minutes:+$('#tFM').value,p_size:+$('#tSz').value,p_prize:$('#tP').value,p_coins:+$('#tC').value||0},'Saralash va Final yaratildi');loadAdmin('tours')}catch(x){}return}
-    try{await admDo('admin_create_tournament',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_starts:new Date($('#tS').value).toISOString(),p_minutes:+$('#tM').value,p_prize:$('#tP').value,p_coins:+$('#tC').value||0},'Turnir yaratildi');loadAdmin('tours')}catch(x){}};
+  $('#tF').onsubmit=async e=>{e.preventDefault();if(kind==='cup'){try{await admDo('admin_create_cup',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_q_starts:new Date($('#tS').value).toISOString(),p_q_minutes:+$('#tM').value,p_f_starts:new Date($('#tFS').value).toISOString(),p_f_minutes:+$('#tFM').value,p_size:+$('#tSz').value,p_prize:prizeStr(),p_coins:+$('#tC').value||0},'Saralash va Final yaratildi');loadAdmin('tours')}catch(x){}return}
+    try{await admDo('admin_create_tournament',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_starts:new Date($('#tS').value).toISOString(),p_minutes:+$('#tM').value,p_prize:prizeStr(),p_coins:+$('#tC').value||0},'Turnir yaratildi');loadAdmin('tours')}catch(x){}};
   $$('#admBox [data-del]').forEach(b=>b.onclick=()=>confirmBox("Turnirni o'chirish","Jadval o'chadi, o'ynalgan o'yinlar saqlanadi.","O'chirish",()=>admDo('admin_delete_tournament',{p_id:b.dataset.del}).then(()=>loadAdmin('tours'),()=>{})));
   $$('#admBox [data-pay]').forEach(b=>b.onclick=()=>admDo('admin_pay_tournament',{p_id:b.dataset.pay},'Tangalar berildi').then(()=>loadAdmin('tours'),()=>{}));
 }
@@ -1044,6 +1101,11 @@ async function admAnn(B){
   B.innerHTML=`<div class="card" style="display:grid;gap:10px"><h3>E'lon</h3><p class="mute" style="margin:0">Asosiy sahifaning tepasida hamma o'yinchilarga ko'rinadi.</p><textarea id="anT" maxlength="300" placeholder="Masalan: Shanba kuni soat 20:00 da blits turnir, sovrin 300 000 so'm!">${esc(data?data.value:'')}</textarea><div class="row"><button class="btn gold" id="anS">Saqlash</button><button class="btn line" id="anC">O'chirish</button></div></div>`;
   $('#anS').onclick=()=>admDo('admin_set_setting',{p_key:'announcement',p_value:$('#anT').value.trim()},"E'lon saqlandi").then(loadSettingsAnn,()=>{});
   $('#anC').onclick=()=>admDo('admin_set_setting',{p_key:'announcement',p_value:''},"E'lon o'chirildi").then(()=>{$('#anT').value='';loadSettingsAnn()},()=>{});
+  const {data:ad}=await sb.from('app_settings').select('value').eq('key','ads').maybeSingle();let cur=[];try{cur=JSON.parse((ad&&ad.value)||'[]')}catch(e){}
+  B.insertAdjacentHTML('beforeend',`<div class="card" style="display:grid;gap:10px;margin-top:14px"><h3>Reklama</h3><p class="mute" style="margin:0">O'yin paytida doska ostida kichik qatorda chiqadi va har 7 soniyada almashadi. Har qatorga bitta reklama yozing. Havola qo'shish uchun matndan keyin <b>|</b> belgisini qo'ying.</p><textarea id="adT" rows="5" placeholder="Masalan:\nTelegram kanalimizga obuna bo'ling | https://t.me/kanal_nomi\nShanba kuni katta turnir!">${esc(cur.map(a=>a.t+(a.u?' | '+a.u:'')).join('\n'))}</textarea><div class="row"><button class="btn gold" id="adS">Saqlash</button><button class="btn line" id="adC">Hammasini o'chirish</button></div></div>`);
+  const saveAds=v=>admDo('admin_set_setting',{p_key:'ads',p_value:JSON.stringify(v)},v.length?'Reklama saqlandi':"Reklama o'chirildi").then(()=>{ADS=null},()=>{});
+  $('#adS').onclick=()=>{const v=$('#adT').value.split('\n').map(l=>l.trim()).filter(Boolean).slice(0,20).map(l=>{const i=l.lastIndexOf('|');let t=l,u='';if(i>0){const x=l.slice(i+1).trim();if(/^https?:\/\//i.test(x)){t=l.slice(0,i).trim();u=x}}return{t:t.slice(0,120),u}});saveAds(v)};
+  $('#adC').onclick=()=>{$('#adT').value='';saveAds([])};
 }
 async function admMsg(B){
   B.innerHTML=`<form class="card" id="amF" style="display:grid;gap:10px"><h3>Foydalanuvchiga xabar</h3><p class="mute" style="margin:0">Admin har kimga yoza oladi. Masalan turnir g'olibiga.</p><input id="amU" placeholder="Foydalanuvchi nomi" autocapitalize="none" required><textarea id="amT" maxlength="500" required placeholder="Xabar matni"></textarea><button class="btn gold">Yuborish</button></form>`;

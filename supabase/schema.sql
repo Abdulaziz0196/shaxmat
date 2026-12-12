@@ -841,6 +841,75 @@ grant execute on function public.online_count() to anon, authenticated;
 grant execute on function public.tour_seed(uuid), public.admin_create_cup(text, int, timestamptz, int, timestamptz, int, int, text, int) to authenticated;
 grant execute on function public.tour_seed(uuid) to anon;
 
+-- ============ O'yin chati va tomoshabinlar ovozi ============
+-- 'p' = o'yinchilar chati (hamma o'qiydi, faqat o'yinchilar yozadi)
+-- 'w' = tomoshabinlar chati (o'yin davomida o'yinchilarga ko'rinmaydi, aldov bo'lmasligi uchun)
+create table if not exists public.game_chat (
+  id bigserial primary key,
+  gid uuid not null references public.games(id) on delete cascade,
+  uid uuid not null references public.profiles(id) on delete cascade,
+  ch text not null check (ch in ('p','w')),
+  body text not null check (char_length(body) between 1 and 200),
+  at timestamptz not null default now()
+);
+create index if not exists game_chat_gid on public.game_chat (gid, id);
+create table if not exists public.game_votes (
+  gid uuid not null references public.games(id) on delete cascade,
+  uid uuid not null references public.profiles(id) on delete cascade,
+  side text not null check (side in ('w','b')),
+  at timestamptz not null default now(),
+  primary key (gid, uid)
+);
+
+create or replace function public._is_player(p_gid uuid, p_uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.games where id = p_gid and p_uid is not null and (white = p_uid or black = p_uid)) $$;
+
+create or replace function public.game_say(p_gid uuid, p_ch text, p_body text) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); g public.games; b text := btrim(coalesce(p_body, ''));
+begin
+  select * into g from public.games where id = p_gid;
+  if g.id is null then raise exception 'O''yin topilmadi'; end if;
+  if b = '' then return; end if;
+  if char_length(b) > 200 then b := left(b, 200); end if;
+  if p_ch = 'p' and not public._is_player(p_gid, u) then raise exception 'Bu chatga faqat o''yinchilar yozadi'; end if;
+  if p_ch = 'w' and g.status = 'active' and public._is_player(p_gid, u) then raise exception 'O''yin davomida tomoshabinlar chatiga yozib bo''lmaydi'; end if;
+  if p_ch not in ('p','w') then raise exception 'Noto''g''ri chat'; end if;
+  if exists (select 1 from public.game_chat where uid = u and at > now() - interval '1 second') then raise exception 'Sekinroq yozing'; end if;
+  insert into public.game_chat (gid, uid, ch, body) values (p_gid, u, p_ch, b);
+end $$;
+
+create or replace function public.game_vote(p_gid uuid, p_side text) returns json
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); g public.games;
+begin
+  select * into g from public.games where id = p_gid;
+  if g.id is null then raise exception 'O''yin topilmadi'; end if;
+  if g.status <> 'active' then raise exception 'Ovoz faqat jonli o''yinda beriladi'; end if;
+  if public._is_player(p_gid, u) then raise exception 'O''yinchilar ovoz bermaydi'; end if;
+  if p_side not in ('w','b') then raise exception 'Noto''g''ri tanlov'; end if;
+  insert into public.game_votes (gid, uid, side) values (p_gid, u, p_side)
+  on conflict (gid, uid) do update set side = excluded.side, at = now();
+  return public.game_vote_count(p_gid);
+end $$;
+
+create or replace function public.game_vote_count(p_gid uuid) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('w', count(*) filter (where side = 'w'), 'b', count(*) filter (where side = 'b'),
+    'mine', (select side from public.game_votes where gid = p_gid and uid = auth.uid()))
+  from public.game_votes where gid = p_gid $$;
+
+alter table public.game_chat enable row level security;
+alter table public.game_votes enable row level security;
+drop policy if exists gc_read on public.game_chat;
+create policy gc_read on public.game_chat for select using (
+  ch = 'p' or not exists (select 1 from public.games g where g.id = gid and g.status = 'active' and auth.uid() is not null and (g.white = auth.uid() or g.black = auth.uid())));
+revoke all on public.game_chat, public.game_votes from anon, authenticated;
+grant select on public.game_chat to anon, authenticated;
+grant execute on function public.game_say(uuid, text, text), public.game_vote(uuid, text) to authenticated;
+grant execute on function public.game_vote_count(uuid) to anon, authenticated;
+
 -- Onlayn yangilanishlar (Realtime)
 do $$ begin
   begin alter publication supabase_realtime add table public.games; exception when others then null; end;

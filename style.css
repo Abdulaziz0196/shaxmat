@@ -339,3 +339,18 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .li.qin .rkn{color:var(--gold2)}
 .cutl{display:flex;align-items:center;gap:8px;color:var(--gold2);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:4px 0}
 .cutl:before,.cutl:after{content:"";flex:1;height:1px;background:var(--gold3)}
+
+.adbar{margin-top:8px;display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--panel2);font-size:13px;opacity:0;transition:opacity .3s;overflow:hidden}
+.adbar.in{opacity:1}
+.adbar small{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold2);border:1px solid var(--gold3);border-radius:6px;padding:1px 5px;flex:none}
+.adbar a,.adbar span{color:var(--ink);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcl{max-height:240px;min-height:60px;overflow-y:auto;display:grid;gap:4px;align-content:start;font-size:14px}
+.gm{padding:4px 8px;border-radius:8px;background:var(--panel2);word-break:break-word}
+.gm.me{background:rgba(226,176,74,.12)}
+.gm b{font-weight:700;margin-right:2px}
+.pc{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle;border:1px solid #888}
+.pc.w{background:#f3efe6}.pc.b{background:#111}
+.vbar{height:10px;border-radius:6px;background:#1b1d24;border:1px solid var(--line2);overflow:hidden}
+.vbar i{display:block;height:100%;background:linear-gradient(90deg,#f6e2a8,#c99a3e);transition:width .4s}
+#voteCard .row .btn{flex:1}
+.pzr{display:flex;align-items:center;gap:8px;margin-top:6px}.pzr input{flex:1}
