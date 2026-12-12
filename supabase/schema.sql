@@ -211,6 +211,7 @@ begin
     update public.games set wr = rw, br = rb, wdelta = dw, bdelta = db where id = p_id;
     insert into public.rating_history (uid, rating, game_id) values (g.white, rw + dw, p_id), (g.black, rb + db, p_id);
     begin perform public._scan(p_id); exception when others then null; end;
+    begin perform public._ref_check(g.white); perform public._ref_check(g.black); exception when others then null; end;
     -- tangalar: g'alaba 10, durang 3, mag'lubiyat 1
     update public.profiles set coins = coins + case p_result when '1-0' then 10 when '1/2-1/2' then 3 else 1 end where id = g.white;
     update public.profiles set coins = coins + case p_result when '0-1' then 10 when '1/2-1/2' then 3 else 1 end where id = g.black;
@@ -1126,6 +1127,124 @@ revoke execute on function public.admin_flags(text), public.admin_flag_count(), 
   public.admin_void_flag(bigint), public.my_warnings(), public.warning_seen(bigint) from public, anon;
 grant execute on function public.admin_flags(text), public.admin_flag_count(), public.admin_flag_set(bigint, text), public.admin_warn(uuid, text, bigint),
   public.admin_void_flag(bigint), public.my_warnings(), public.warning_seen(bigint) to authenticated;
+
+-- ============ Kunlik vazifalar, seriya va do'st taklifi ============
+alter table public.profiles add column if not exists streak int not null default 0;
+alter table public.profiles add column if not exists best_streak int not null default 0;
+alter table public.profiles add column if not exists last_day date;
+alter table public.profiles add column if not exists ref uuid references public.profiles(id) on delete set null;
+alter table public.profiles add column if not exists ref_paid boolean not null default false;
+create table if not exists public.daily_claims (
+  uid uuid not null references public.profiles(id) on delete cascade,
+  day date not null,
+  task text not null,
+  primary key (uid, day, task)
+);
+alter table public.daily_claims enable row level security;
+revoke all on public.daily_claims from anon, authenticated;
+
+create or replace function public._today() returns date language sql stable as $$ select (now() at time zone 'Asia/Tashkent')::date $$;
+create or replace function public._day_start() returns timestamptz language sql stable as $$ select (public._today()::timestamp at time zone 'Asia/Tashkent') $$;
+
+-- vazifa: [kalit, nom, maqsad, tanga]
+create or replace function public._daily_tasks(d date) returns text[][] language sql immutable as $$
+  select (array[
+    array['play3','3 ta onlayn o''yin o''ynang','3','15'],
+    array['win1','1 ta onlayn o''yinda yuting','1','20'],
+    array['puz3','3 ta masala yeching','3','15'],
+    array['win2','2 ta onlayn o''yinda yuting','2','30'],
+    array['puz5','5 ta masala yeching','5','25'],
+    array['play5','5 ta onlayn o''yin o''ynang','5','25'],
+    array['tour1','Turnirda 1 ta o''yin o''ynang','1','20']])[1:7] $$;
+
+create or replace function public._daily_pick(d date) returns int[] language plpgsql immutable as $$
+declare n int := (d - date '2026-01-01'); a int; b int; c int;
+begin
+  a := (n % 2) + 1;                 -- play3 yoki win1
+  b := ((n / 2) % 2) * 2 + 3;       -- puz3 yoki puz5
+  c := case n % 3 when 0 then 4 when 1 then 6 else 7 end;  -- win2 / play5 / tour1
+  return array[a, b, c];
+end $$;
+
+create or replace function public._daily_count(u uuid, k text) returns int
+language sql stable security definer set search_path = public as $$
+  select case
+    when k in ('play3','play5') then (select count(*)::int from public.games where status = 'finished' and cardinality(moves) >= 4 and updated_at >= public._day_start() and (white = u or black = u))
+    when k in ('win1','win2') then (select count(*)::int from public.games where status = 'finished' and cardinality(moves) >= 4 and updated_at >= public._day_start() and ((white = u and result = '1-0') or (black = u and result = '0-1')))
+    when k in ('puz3','puz5') then (select count(*)::int from public.puzzle_solves where uid = u and at >= public._day_start())
+    when k = 'tour1' then (select count(*)::int from public.games where status = 'finished' and tid is not null and updated_at >= public._day_start() and (white = u or black = u))
+    else 0 end $$;
+
+create or replace function public.daily_status() returns json
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); d date := public._today(); t text[][] := public._daily_tasks(d); i int; out json[] := '{}'; p record;
+begin
+  foreach i in array public._daily_pick(d) loop
+    out := out || json_build_object('key', t[i][1], 'name', t[i][2], 'goal', t[i][3]::int, 'coins', t[i][4]::int,
+      'done', least(public._daily_count(u, t[i][1]), t[i][3]::int),
+      'claimed', exists (select 1 from public.daily_claims where uid = u and day = d and task = t[i][1]));
+  end loop;
+  select streak, best_streak, last_day into p from public.profiles where id = u;
+  return json_build_object('tasks', array_to_json(out), 'streak', p.streak, 'best', p.best_streak, 'checked', p.last_day = d);
+end $$;
+
+create or replace function public.daily_claim(p_task text) returns int
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); d date := public._today(); t text[][] := public._daily_tasks(d); i int;
+begin
+  foreach i in array public._daily_pick(d) loop
+    if t[i][1] = p_task then
+      if public._daily_count(u, p_task) < t[i][3]::int then raise exception 'Vazifa hali bajarilmagan'; end if;
+      insert into public.daily_claims (uid, day, task) values (u, d, p_task) on conflict do nothing;
+      if not found then raise exception 'Mukofot olingan'; end if;
+      update public.profiles set coins = coins + t[i][4]::int where id = u;
+      return t[i][4]::int;
+    end if;
+  end loop;
+  raise exception 'Bugun bunday vazifa yo''q';
+end $$;
+
+-- har kuni kirish seriyasi: 1-kun 5 tanga ... 7+ kun 35 tanga
+create or replace function public.daily_checkin() returns json
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); d date := public._today(); p public.profiles; s int; gain int;
+begin
+  select * into p from public.profiles where id = u for update;
+  if p.last_day = d then return json_build_object('streak', p.streak, 'gain', 0); end if;
+  s := case when p.last_day = d - 1 then p.streak + 1 else 1 end;
+  gain := least(s, 7) * 5;
+  update public.profiles set streak = s, best_streak = greatest(best_streak, s), last_day = d, coins = coins + gain where id = u;
+  return json_build_object('streak', s, 'gain', gain);
+end $$;
+
+-- do'st taklifi: yangi o'yinchi 3 ta reytingli o'yin o'ynagach ikkalasiga 50 tanga
+create or replace function public.set_referrer(p_name text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); me public.profiles; r uuid;
+begin
+  select * into me from public.profiles where id = u;
+  if me.ref is not null or me.created_at < now() - interval '2 days' or me.games > 0 then return false; end if;
+  select id into r from public.profiles where lower(username) = lower(btrim(p_name));
+  if r is null or r = u then return false; end if;
+  update public.profiles set ref = r where id = u;
+  return true;
+end $$;
+create or replace function public._ref_check(p_uid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles;
+begin
+  select * into p from public.profiles where id = p_uid;
+  if p.ref is null or p.ref_paid or p.games < 3 then return; end if;
+  update public.profiles set ref_paid = true, coins = coins + 50 where id = p_uid;
+  update public.profiles set coins = coins + 50 where id = p.ref;
+  insert into public.messages (sender, recipient, body) values (p_uid, p.ref, '🎁 Men sizning taklifingiz bilan qo''shildim va 3 ta o''yin o''ynadim. Ikkalamizga +50 tanga!');
+end $$;
+create or replace function public.my_referrals() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('total', count(*), 'paid', count(*) filter (where ref_paid)) from public.profiles where ref = auth.uid() $$;
+revoke execute on function public._daily_count(uuid, text), public._ref_check(uuid) from public, anon, authenticated;
+revoke execute on function public.daily_status(), public.daily_claim(text), public.daily_checkin(), public.set_referrer(text), public.my_referrals() from public, anon;
+grant execute on function public.daily_status(), public.daily_claim(text), public.daily_checkin(), public.set_referrer(text), public.my_referrals() to authenticated;
 
 -- PostgREST yangi funksiyalarni ko'rishi uchun
 notify pgrst, 'reload schema';

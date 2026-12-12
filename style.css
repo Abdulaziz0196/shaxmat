@@ -484,3 +484,16 @@ html.hats .mp::before{content:"";position:absolute;width:62%;height:52%;left:40%
 .badge.red{background:#ef4444;color:#fff}
 .flc{display:grid;gap:8px;border-left:3px solid #ef4444}
 .warnm{display:grid;gap:10px;text-align:center}.warnm .wi{font-size:44px}.warnm h3{color:#fca5a5;font-size:20px}.warnm p{margin:0;line-height:1.5}
+
+/* kunlik vazifalar */
+.dcard{margin-top:14px;padding:16px;border-radius:20px;border:1px solid var(--line);background:linear-gradient(160deg,rgba(226,176,74,.08),transparent 45%),var(--panel);display:grid;gap:10px;box-shadow:0 10px 26px rgba(0,0,0,.25)}
+.dcard h3{margin:0}.dh{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.strk{display:grid;justify-items:center;line-height:1;padding:6px 12px;border-radius:14px;background:linear-gradient(135deg,rgba(249,115,22,.25),rgba(239,68,68,.12));border:1px solid rgba(249,115,22,.4)}
+.strk .fl{font-size:22px;animation:fl 1.4s ease-in-out infinite}.strk b{font-size:20px}.strk small{font-size:10px;color:var(--mute)}
+@keyframes fl{50%{transform:scale(1.15) rotate(-6deg)}}
+.sdots{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.sdots i{font-style:normal;text-align:center;font-size:11px;font-weight:700;padding:5px 0;border-radius:8px;background:var(--bg2);color:var(--mute);border:1px solid var(--line)}
+.sdots i.on{background:var(--g);color:#2a1b03;border-color:transparent}
+.dt{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--bg2);border:1px solid var(--line)}.dt.cl{opacity:.65}
+.dt b{font-size:14px}.dt .pb{height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin:6px 0 2px}.dt .pb i{display:block;height:100%;background:var(--g);border-radius:99px}
+.dt .btn svg,.dt .pr svg{width:16px;height:16px}.dt .pr{display:inline-flex;gap:4px;align-items:center;font-weight:700;color:var(--gold2)}
+.dcard.inv{grid-template-columns:1fr auto;align-items:center;background:linear-gradient(135deg,rgba(124,58,237,.18),rgba(59,130,246,.08)),var(--panel)}

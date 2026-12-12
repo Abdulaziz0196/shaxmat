@@ -243,7 +243,26 @@ async function loadMe(){
   if(!session){ME=null;MYITEMS=new Set();renderTop();return}
   const [{data},{data:it}]=await Promise.all([sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle(),sb.from('user_items').select('item').eq('uid',session.user.id)]);
   ME=data||null;MYITEMS=new Set((it||[]).map(x=>x.item));renderTop();
-  if(ME){setTimeout(heartbeat,300);if(!hbT)hbT=setInterval(()=>{if(!document.hidden)heartbeat()},30000)}
+  if(ME){setTimeout(heartbeat,300);if(!hbT)hbT=setInterval(()=>{if(!document.hidden)heartbeat()},30000);dailyCheckin();applyRef()}
+}
+/* ---------- kunlik vazifalar, seriya, taklif ---------- */
+(()=>{const m=(location.search+location.hash).match(/[?&]ref=([A-Za-z0-9_]{3,20})/);if(m)LS.set('ref',m[1])})();
+async function applyRef(){const r=LS.get('ref',null);if(!r||!ME)return;try{if(await rpc('set_referrer',{p_name:r}))toast(`${r} taklifi qabul qilindi: 3 ta o'yindan keyin ikkalangizga +50 tanga`)}catch(e){}LS.set('ref',null)}
+let checkedIn=false;
+async function dailyCheckin(){if(checkedIn||!ME)return;checkedIn=true;try{const r=await rpc('daily_checkin');if(r.gain){ME.coins+=r.gain;renderTop();toast(`🔥 ${r.streak} kunlik seriya! +${r.gain} tanga`);if(curView==='home')renderDaily()}}catch(e){}}
+async function renderDaily(){const B=$('#dailyBox');if(!B)return;if(!ME||!hasSrv){B.innerHTML='';return}
+  let d;try{d=await rpc('daily_status')}catch(e){B.innerHTML='';return}
+  const fl=Math.min(d.streak||0,7);const link=location.origin+location.pathname+'?ref='+encodeURIComponent(ME.username);
+  B.innerHTML=`<div class="dcard"><div class="dh"><div><h3>Kunlik vazifalar</h3><small class="mute">Har kuni yangilanadi, Toshkent vaqti bilan 00:00 da</small></div>
+    <div class="strk" title="Ketma-ket kunlar"><span class="fl">🔥</span><b>${d.streak||0}</b><small>kun</small></div></div>
+    <div class="sdots">${Array.from({length:7},(_,i)=>`<i class="${i<fl?'on':''}">${(i+1)*5}</i>`).join('')}</div>
+    ${d.tasks.map(x=>{const pc=Math.round(x.done/x.goal*100),ok=x.done>=x.goal;return`<div class="dt${x.claimed?' cl':''}"><div class="grow"><b>${esc(x.name)}</b><div class="pb"><i style="width:${pc}%"></i></div><small class="mute">${x.done}/${x.goal}</small></div>
+      ${x.claimed?'<span class="sst on">'+svg('check')+'Olindi</span>':ok?`<button class="btn gold sm" data-dc="${x.key}">${svg('coin')}+${x.coins}</button>`:`<span class="pr">${svg('coin')}${x.coins}</span>`}</div>`}).join('')}
+  </div>
+  <div class="dcard inv"><div class="grow"><h3>🎁 Do'stni taklif qiling</h3><small class="mute">Do'stingiz havola orqali kelib 3 ta reytingli o'yin o'ynasa, ikkalangizga +50 tanga.</small><div class="mute" id="refCnt" style="font-size:12px"></div></div><button class="btn gold sm" id="invBtn">Ulashish</button></div>`;
+  $$('#dailyBox [data-dc]').forEach(b=>b.onclick=async()=>{try{const g=await rpc('daily_claim',{p_task:b.dataset.dc});ME.coins+=g;renderTop();beep('ok');toast(`+${g} tanga`);renderDaily()}catch(e){toast(errMsg(e))}});
+  $('#invBtn').onclick=async()=>{const txt="Global Chess'da men bilan shaxmat o'yna! Havola orqali kirsang, ikkalamizga 50 tanga:";try{if(navigator.share){await navigator.share({title:'Global Chess',text:txt,url:link});return}}catch(e){return}try{await navigator.clipboard.writeText(txt+' '+link);toast('Havola nusxalandi')}catch(e){modal(`<h3>Taklif havolasi</h3><input readonly value="${esc(link)}"><button class="btn line" data-close style="margin-top:10px">Yopish</button>`)}};
+  rpc('my_referrals').then(r=>{const e=$('#refCnt');if(e&&r.total)e.textContent=`Taklif qilganlaringiz: ${r.total} ta, mukofot olingani: ${r.paid} ta`}).catch(()=>{});
 }
 function renderTop(){
   const w=$('#topRight');let h='';
@@ -292,7 +311,7 @@ async function loadHome(){
     sb.from('profiles').select('id',{count:'exact',head:true}).gt('rating',ME.rating).eq('banned',false).then(({count})=>{const e=$('#myRank');if(e)e.textContent='#'+((count||0)+1)});
   }
   renderTop();
-  homeLive();const HT=setInterval(homeLive,15000);onLeave(()=>clearInterval(HT));
+  homeLive();const HT=setInterval(homeLive,15000);onLeave(()=>clearInterval(HT));renderDaily();
   // turnir banneri
   const tb=$('#tourBanner');tb.innerHTML='';
   if(hasSrv){try{const {data}=await sb.from('tournaments').select('*').gt('ends_at',new Date().toISOString()).order('starts_at').limit(1);const x=data&&data[0];
