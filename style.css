@@ -348,9 +348,11 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .gm{padding:4px 8px;border-radius:8px;background:var(--panel2);word-break:break-word}
 .gm.me{background:rgba(226,176,74,.12)}
 .gm b{font-weight:700;margin-right:2px}
-.pc{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle;border:1px solid #888}
-.pc.w{background:#f3efe6}.pc.b{background:#111}
+.sd{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle;border:1px solid #888}
+.sd.w{background:#f3efe6}.sd.b{background:#111}
 .vbar{height:10px;border-radius:6px;background:#1b1d24;border:1px solid var(--line2);overflow:hidden}
 .vbar i{display:block;height:100%;background:linear-gradient(90deg,#f6e2a8,#c99a3e);transition:width .4s}
 #voteCard .row .btn{flex:1}
 .pzr{display:flex;align-items:center;gap:8px;margin-top:6px}.pzr input{flex:1}
+
+.gb.on{border-color:var(--gold);color:var(--gold2);background:rgba(226,176,74,.12)}

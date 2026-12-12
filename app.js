@@ -636,7 +636,7 @@ function gcRender(){
   const cnt=c=>GC.msgs.filter(m=>m.ch===c).length;tb[0].textContent=`O'yinchilar${cnt('p')?' ('+cnt('p')+')':''}`;tb[1].textContent=`Tomoshabinlar${cnt('w')?' ('+cnt('w')+')':''}`;
   const L=$('#gcList'),atBottom=L.scrollHeight-L.scrollTop-L.clientHeight<40;
   const ms=GC.msgs.filter(m=>m.ch===GC.ch);
-  L.innerHTML=ms.length?ms.map(m=>{const n=GS.nm[m.uid],side=m.uid===g.white?'w':m.uid===g.black?'b':'';return`<div class="gm${ME&&m.uid===ME.id?' me':''}"><b>${side?`<i class="pc ${side}"></i>`:''}${esc(n?n.username:'?')}</b> ${esc(m.body)}</div>`}).join(''):`<p class="mute" style="margin:6px 0">${GC.ch==='p'?"O'yinchilar hali yozmadi.":"Tomoshabinlar chati. O'yin davomida o'yinchilar buni ko'rmaydi."}</p>`;
+  L.innerHTML=ms.length?ms.map(m=>{const n=GS.nm[m.uid],side=m.uid===g.white?'w':m.uid===g.black?'b':'';return`<div class="gm${ME&&m.uid===ME.id?' me':''}"><b>${side?`<i class="sd ${side}"></i>`:''}${esc(n?n.username:'?')}</b> ${esc(m.body)}</div>`}).join(''):`<p class="mute" style="margin:6px 0">${GC.ch==='p'?"O'yinchilar hali yozmadi.":"Tomoshabinlar chati. O'yin davomida o'yinchilar buni ko'rmaydi."}</p>`;
   if(atBottom)L.scrollTop=L.scrollHeight;
   const canWrite=ME&&(GC.ch==='p'?player:canW);
   $('#gcF').hidden=!canWrite;
@@ -646,7 +646,7 @@ function gcRender(){
   const nw=GS.nm[g.white],nb=GS.nm[g.black];
   $('#vW').style.width=pw+'%';$('#vTxt').textContent=tot?`${pw}% – ${100-pw}% · ${tot} ovoz`:"Hali ovoz yo'q";
   const canVote=active&&!player;
-  $$('#voteCard [data-v]').forEach(b=>{const s=b.dataset.v,nm=s==='w'?nw:nb;b.innerHTML=`<i class="pc ${s}"></i>${esc(nm?nm.username:(s==='w'?'Oq':'Qora'))}`;b.disabled=!canVote;b.classList.toggle('gold',v.mine===s);b.classList.toggle('line',v.mine!==s)});
+  $$('#voteCard [data-v]').forEach(b=>{const s=b.dataset.v,nm=s==='w'?nw:nb;b.innerHTML=`<i class="sd ${s}"></i>${esc(nm?nm.username:(s==='w'?'Oq':'Qora'))}`;b.disabled=!canVote;b.classList.toggle('gold',v.mine===s);b.classList.toggle('line',v.mine!==s)});
   $('#vNote').textContent=player&&active?"Tomoshabinlar kim yutishini taxmin qilmoqda.":!active?"O'yin tugadi.":v.mine?"Ovozingizni o'zgartirishingiz mumkin.":'Kim yutadi deb o\'ylaysiz?';
 }
 async function openLive(id){
@@ -761,13 +761,15 @@ function playerRow(c){
   return`${avHtml(p,'sm')}<div class="pi"><b>${p&&p.country?flag(p.country)+' ':''}${link}</b><small>${esc(sub)} <span class="cap">${GS.kind==='puzzle'?'':caps}</span>${diff>0&&GS.kind!=='puzzle'?` +${diff}`:''}</small></div><span class="clk" id="clk-${c}" hidden></span>`;
 }
 function status(x,s,think){const e=$('#status');e.textContent=x;e.className=think?'think':'';$('#sub').textContent=s||''}
+function canAdvise(){const g=GS&&GS.g;return !!(GS&&ME&&ME.is_admin&&(GS.kind==='practice'||(GS.kind==='live'&&g&&!g.rated&&GS.me&&g.status==='active')))}
 function render(){
   if(!GS)return;
   const g=GS.g,b=bottomColor();
   $('#topP').innerHTML=playerRow(opp(b));$('#botP').innerHTML=playerRow(b);
   drawBoard();renderMoves();renderStatus();renderCtl();renderEnd();
-  const canAdv=!!(ME&&ME.is_admin&&(GS.kind==='practice'||(GS.kind==='live'&&g&&!g.rated&&GS.me&&g.status==='active')));
+  const canAdv=canAdvise();
   $('#advCard').hidden=!canAdv;$('#hintTxt').textContent=GS.hint||'';
+  if(canAdv&&SET.autoHint&&!GS.over&&!GS.busy&&GS.view==null&&GS.chess.turn()===GS.me){const f=GS.chess.fen();if(GS.hintFen!==f){GS.hintFen=f;setTimeout(()=>{if(GS&&GS.chess.fen()===f&&!GS.busy)$('#hintBtn').click()},250)}}
   $('#drawBanner').hidden=!(GS.kind==='live'&&g&&g.status==='active'&&g.draw_by&&GS.me&&g.draw_by!==ME.id);
   const sh=GS.kind==='live'&&g&&g.status==='waiting'&&ME&&g.creator===ME.id&&!g.tid;
   $('#shareBox').hidden=!sh;
@@ -833,7 +835,9 @@ function renderCtl(){
     mk('bulb','Ko\'rsatma',()=>{if(GS.over)return;const u=GS.pz.sol[GS.step];GS.hl=[u.slice(0,2)];GS.hinted=true;drawBoard()},{dis:GS.over});
     mk('puzzle','Yechim',showSolution,{dis:GS.over});
     mk('bolt','Keyingi',nextPuzzle);flip();return}
+  const advBtns=()=>{if(!canAdvise()||GS.over)return;mk('bulb','Maslahat',()=>$('#hintBtn').click(),{dis:GS.busy});const a=mk('bolt',SET.autoHint?"Ko'rsatkich: yoniq":"Ko'rsatkich: o'chiq",()=>{SET.autoHint=!SET.autoHint;saveSet();if(!SET.autoHint){GS.arrows=[];GS.hint=''}else GS.hintFen=null;render()});if(SET.autoHint)a.classList.add('on')};
   if(GS.kind==='practice'){
+    advBtns();
     mk('back',t('undo'),practiceUndo,{dis:!GS.chess.history().length||GS.busy});
     mk('bot',t('newGame'),()=>go('#/bot'));if(GS.over)anaBtn();flip();return}
   if(!g)return;
@@ -842,7 +846,7 @@ function renderCtl(){
     else if(ME)mk('bolt',t('join'),async()=>{try{const r=await rpc('join_game',{p_id:g.id});await applyRow(r)}catch(e){toast(errMsg(e));refreshLive()}});
     else mk('user',t('login'),()=>showAuth(location.hash));
     return}
-  if(g.status==='active'&&GS.me){
+  if(g.status==='active'&&GS.me){advBtns();
     const n=g.moves.length;
     if(n<2)mk('flag',t('abort'),async()=>{try{const r=await rpc('abort_game',{p_id:g.id});await applyRow(r)}catch(e){toast(errMsg(e))}},{warn:true});
     else mk('half',t('draw'),async()=>{try{const r=await rpc('offer_draw',{p_id:g.id});if(r)await applyRow(r);toast('Taklif yuborildi')}catch(e){toast(errMsg(e))}},{dis:g.draw_by===ME.id});
