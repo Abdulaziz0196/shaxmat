@@ -144,7 +144,7 @@ async function route(){
   if(r==='pz'&&arg){show('game');openPuzzle(arg);return}
   if(r==='settings'){show('settings');loadSettings();return}
   if(r==='admin'){if(!ME||!ME.is_admin){toast('Faqat admin uchun');go('#/');return}show('admin');loadAdmin(q||'dash');return}
-  if(r==='g'&&arg){if(!hasSrv){go('#/');return}show('game');openLive(arg).then(()=>{if(q==='ana'&&GS&&GS.id===arg&&GS.g&&GS.g.status!=='active'&&GS.g.status!=='waiting')runAnalysis()});return}
+  if(r==='g'&&arg){if(!hasSrv){go('#/');return}show('game');openLive(arg).then(()=>{if(q==='ana'&&ME&&ME.is_admin&&GS&&GS.id===arg&&GS.g&&GS.g.status!=='active'&&GS.g.status!=='waiting')runAnalysis()});return}
   if(r==='login'){showAuth(null,q==='up'?'up':'in');return}
   go('#/');
 }
@@ -833,7 +833,7 @@ function renderEnd(){
   const b=$('#endBtns');b.innerHTML='';
   const mk=(txt,cls,fn)=>{const e=document.createElement('button');e.textContent=txt;e.className='btn '+(cls||'line');e.onclick=fn;b.append(e)};
   if(GS.kind==='practice'){mk('Yana o\'ynash','gold',()=>startPractice());mk('Tahlil','line',()=>{GS.showEnd=false;runAnalysis()})}
-  else{if(GS.g.tid)mk('Turnirga qaytish','gold',()=>go('#/t/'+GS.g.tid));else mk(t('newGame'),'gold',()=>go('#/play'));mk('Tahlil','line',()=>{GS.showEnd=false;runAnalysis()});mk('Yopish','ghost',()=>{GS.showEnd=false;render()})}
+  else{if(GS.g.tid)mk('Turnirga qaytish','gold',()=>go('#/t/'+GS.g.tid));else mk(t('newGame'),'gold',()=>go('#/play'));if(ME&&ME.is_admin)mk('Tahlil','line',()=>{GS.showEnd=false;runAnalysis()});mk('Yopish','ghost',()=>{GS.showEnd=false;render()})}
   ov.hidden=false;
 }
 function renderCtl(){
@@ -865,8 +865,9 @@ function renderCtl(){
       clearTimeout(GS.rs);GS.rs=null;try{const r=await rpc('resign',{p_id:g.id});await applyRow(r)}catch(e){toast(errMsg(e))}},{warn:true});
     if(GS.rs)rb.querySelector('span').textContent='Rostdanmi?';
   }
-  if(g.status==='void'&&g.moves.length)anaBtn();
-  if(g.status==='finished'){anaBtn();if(g.tid)mk('trophy','Turnir',()=>go('#/t/'+g.tid));else mk('bolt',t('newGame'),()=>go('#/play'));if(GS.me&&!g.reported)mk('shield',t('report'),async()=>{try{await rpc('report_game',{p_id:g.id});toast('Shikoyat yuborildi');refreshLive()}catch(e){toast(errMsg(e))}})}
+  const isAdm=!!(ME&&ME.is_admin);
+  if(isAdm&&g.status==='void'&&g.moves.length)anaBtn();
+  if(g.status==='finished'){if(isAdm)anaBtn();if(g.tid)mk('trophy','Turnir',()=>go('#/t/'+g.tid));else mk('bolt',t('newGame'),()=>go('#/play'));if(GS.me&&!g.reported)mk('shield',t('report'),async()=>{try{await rpc('report_game',{p_id:g.id});toast('Shikoyat yuborildi');refreshLive()}catch(e){toast(errMsg(e))}})}
   flip();
 }
 $('#drawYes').onclick=async()=>{try{const r=await rpc('answer_draw',{p_id:GS.id,p_accept:true});await applyRow(r)}catch(e){toast(errMsg(e))}};
@@ -996,7 +997,7 @@ function nextPuzzle(){const cur=GS&&GS.pz;const done=pzDone();let pool=PZ.filter
 
 /* ---------- o'yin tahlili ---------- */
 async function runAnalysis(){
-  const my=GS;if(!my)return;const hs=my.chess.history();if(!hs.length){toast("Tahlil uchun yurish yo'q");return}
+  const my=GS;if(!my)return;if(my.kind==='live'&&!(ME&&ME.is_admin))return;const hs=my.chess.history();if(!hs.length){toast("Tahlil uchun yurish yo'q");return}
   my.ana={ev:[],best:[],cls:[],running:true,done:0};render();
   const c=new Chess(my.start||undefined);const fens=[c.fen()];hs.forEach(s=>{c.move(s);fens.push(c.fen())});
   for(let i=0;i<fens.length;i++){
