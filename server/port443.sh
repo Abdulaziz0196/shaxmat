@@ -2,7 +2,8 @@
 # chess.gegonet.uz ni portsiz (443) ochish. 443-portda Marzban (xray REALITY) turgan serverlar uchun.
 # nginx 443 da SNI bo'yicha taqsimlaydi: sayt domeni -> Caddy (127.0.0.1:HTTPS_PORT), qolgan hammasi -> xray (127.0.0.1:443).
 # VPN mijozlari sozlamasi o'zgarmaydi (port 443, SNI o'sha). Biror tekshiruv o'tmasa hammasi avtomatik orqaga qaytariladi.
-# Ishlatish: sudo bash port443.sh chess.gegonet.uz
+# Ishlatish (SSH uzilsa ham davom etadi):
+#   setsid nohup bash port443.sh chess.gegonet.uz > /root/port443.log 2>&1 &
 set -uo pipefail
 DOMAIN="${1:-}"; [ -n "$DOMAIN" ] || { echo "Domenni yozing: bash port443.sh chess.misol.uz"; exit 1; }
 [ "$(id -u)" = 0 ] || { echo "sudo bilan ishga tushiring"; exit 1; }
@@ -28,7 +29,14 @@ rollback(){
   rm -f /etc/nginx/stream.d/globalchess.conf
   cp -a $BK/nginx.conf /etc/nginx/nginx.conf; [ -f $BK/globalchess.conf ] && cp -a $BK/globalchess.conf /etc/nginx/conf.d/
   systemctl reload nginx || systemctl restart nginx
-  cp -a $BK/$(basename $XCFG) $XCFG; restart_mz
+  python3 - "$XCFG" <<'PY'
+import json,sys
+p=sys.argv[1]; c=json.load(open(p))
+for i in c.get('inbounds',[]):
+    if i.get('port') in (443,'443') and i.get('listen')=='127.0.0.1': i.pop('listen')
+json.dump(c,open(p,'w'),indent=2)
+PY
+  restart_mz
   sleep 8; ss -ltnp | grep ':443 '; echo "VPN avvalgidek ishlayapti. Shu ekranning skrinshotini yuboring."; exit 1
 }
 
@@ -67,7 +75,7 @@ python3 - "$XCFG" <<'PY' || rollback
 import json,sys
 p=sys.argv[1]; c=json.load(open(p)); n=0
 for i in c.get('inbounds',[]):
-    if i.get('port') in (443,'443') and i.get('listen') in (None,'','0.0.0.0','::'):
+    if i.get('port') in (443,'443') and i.get('listen') in (None,'','0.0.0.0','::','127.0.0.1'):
         i['listen']='127.0.0.1'; n+=1
 if n!=1: sys.exit("443-portli inbound topilmadi")
 json.dump(c,open(p,'w'),indent=2)
