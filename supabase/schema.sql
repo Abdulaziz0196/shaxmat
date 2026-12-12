@@ -1246,5 +1246,40 @@ revoke execute on function public._daily_count(uuid, text), public._ref_check(uu
 revoke execute on function public.daily_status(), public.daily_claim(text), public.daily_checkin(), public.set_referrer(text), public.my_referrals() from public, anon;
 grant execute on function public.daily_status(), public.daily_claim(text), public.daily_checkin(), public.set_referrer(text), public.my_referrals() to authenticated;
 
+-- ============ Masala yugurish (3 daqiqa) ============
+create table if not exists public.rush_scores (
+  id bigserial primary key,
+  uid uuid not null references public.profiles(id) on delete cascade,
+  score int not null check (score between 0 and 200),
+  at timestamptz not null default now()
+);
+create index if not exists rush_best on public.rush_scores (score desc, at);
+alter table public.rush_scores enable row level security;
+revoke all on public.rush_scores from anon, authenticated;
+create or replace function public.rush_submit(p_score int) returns json
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); best int; prev int; gain int := 0;
+begin
+  if p_score < 0 or p_score > 70 then raise exception 'Noto''g''ri natija'; end if;
+  if exists (select 1 from public.rush_scores where uid = u and at > now() - interval '150 seconds') then raise exception 'Juda tez'; end if;
+  select coalesce(max(score), 0) into prev from public.rush_scores where uid = u;
+  insert into public.rush_scores (uid, score) values (u, p_score);
+  if p_score > prev then gain := least(p_score - prev, 20) * 2; update public.profiles set coins = coins + gain where id = u; end if;
+  best := greatest(prev, p_score);
+  return json_build_object('best', best, 'record', p_score > prev, 'gain', gain,
+    'rank', (select count(*) + 1 from (select uid, max(score) m from public.rush_scores group by uid) x where x.m > best));
+end $$;
+create or replace function public.rush_top() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(x), '[]'::json) from (
+    select p.username, p.avatar, p.vip, p.country, max(r.score) as score
+    from public.rush_scores r join public.profiles p on p.id = r.uid where not p.banned
+    group by p.id order by max(r.score) desc, min(r.at) limit 20) x $$;
+create or replace function public.rush_best() returns int
+language sql stable security definer set search_path = public as $$ select coalesce(max(score), 0) from public.rush_scores where uid = auth.uid() $$;
+revoke execute on function public.rush_submit(int), public.rush_best() from public, anon;
+grant execute on function public.rush_submit(int), public.rush_best() to authenticated;
+grant execute on function public.rush_top() to anon, authenticated;
+
 -- PostgREST yangi funksiyalarni ko'rishi uchun
 notify pgrst, 'reload schema';

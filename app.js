@@ -143,6 +143,7 @@ async function route(){
   if(r==='chat'&&arg){if(needLogin())return;show('chat');openChat(arg);return}
   if(r==='puzzles'){show('puzzles');loadPuzzles(q);return}
   if(r==='pz'&&arg){show('game');openPuzzle(arg);return}
+  if(r==='rush'){show('game');startRush();return}
   if(r==='settings'){show('settings');loadSettings();return}
   if(r==='admin'){if(!ME||!ME.is_admin){toast('Faqat admin uchun');go('#/');return}show('admin');loadAdmin(q||'dash');return}
   if(r==='g'&&arg){if(!hasSrv){go('#/');return}show('game');openLive(arg).then(()=>{if(q==='ana'&&ME&&ME.is_admin&&GS&&GS.id===arg&&GS.g&&GS.g.status!=='active'&&GS.g.status!=='waiting')runAnalysis()});return}
@@ -599,7 +600,10 @@ async function loadPuzzles(q){
   $$('#pzSeg button').forEach(b=>b.onclick=()=>{pzCat=b.dataset.c;loadPuzzles()});
   let done=pzDone();
   if(ME){try{const {data}=await sb.from('puzzle_solves').select('pid').eq('uid',ME.id);(data||[]).forEach(x=>done.add(x.pid))}catch(e){}}
-  const B=$('#pzBox');const bv=ME?BOARDS[ME.board]||BOARDS.classic:BOARDS.classic;B.style.setProperty('--lt',bv[0]);B.style.setProperty('--dk',bv[1]);
+  const B=$('#pzBox');const bv=ME?BOARDS[ME.board]||BOARDS.classic:BOARDS.classic;
+  {let rb=$('#rushBan');if(!rb){rb=document.createElement('a');rb.id='rushBan';rb.className='rushban';rb.href='#/rush';$('#pzSeg').before(rb)}
+   rb.innerHTML=`<span class="rbi">⚡</span><div class="grow"><b>Masala yugurish</b><small>3 daqiqa, 3 ta xato. Iloji boricha ko'p yeching!</small><small id="rushMe"></small></div><span class="btn gold sm">Boshlash</span>`;
+   if(ME)rpc('rush_best').then(v=>{const e=$('#rushMe');if(e&&v)e.textContent='Rekordingiz: '+v}).catch(()=>{})}B.style.setProperty('--lt',bv[0]);B.style.setProperty('--dk',bv[1]);
   if(pzCat==='daily'){const d=dailyPuzzle();if(!d){B.innerHTML='';return}const ok=done.has(d.id);
     B.innerHTML=`<a class="daily" href="#/pz/${d.id}"><div class="mini8">${miniBoard(d.fen)}</div><div><div class="tag gold">${new Date().toLocaleDateString()}</div><h2 style="font:700 22px Cinzel,serif;margin:8px 0 4px">Kunlik masala</h2><p class="mute" style="margin:0">${new Chess(d.fen).turn()==='w'?'Oq':'Qora'} yuradi. ${esc(d.title)}.</p><p style="margin:8px 0 0;font-weight:700;color:var(--gold2)">${ok?'✓ '+t('solved'):'+20 bonus tanga'}</p></div></a>
       <p class="mute">Har kuni yangi masala. Qolganlarini darajalar bo'yicha yeching: ${PZ.length} ta masala, ${[...done].filter(x=>!x.startsWith('daily')).length} tasi yechilgan.</p>`;return}
@@ -917,6 +921,9 @@ function renderMoves(){
 }
 function renderStatus(){
   const g=GS.g,ch=GS.chess;
+  if(GS.kind==='puzzle'&&GS.rush){const r=GS.rush,ms=Math.max(0,r.end-Date.now()),t2=`${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}`;
+    if(r.done)return status(`Natija: ${r.score} ta masala`,r.msg||'');
+    return status(`⏱ ${t2}  ·  ✓ ${r.score}`,`${'❌'.repeat(r.strikes)}${'▫️'.repeat(3-r.strikes)}  ${GS.me==='w'?'Oq':'Qora'} yuradi · ${GS.pz.title}`)}
   if(GS.kind==='puzzle'){if(GS.view!=null){status('Yurishlar tarixi','');return}
     if(GS.over){status(GS.pzOk?'To\'g\'ri! Masala yechildi':'Yechim ko\'rsatildi',GS.pzMsg||'');return}
     status(GS.pzMsg||((GS.me==='w'?'Oq':'Qora')+' yuradi'),GS.pzSub||`${GS.pz.title}. Eng kuchli yurishni toping.`);return}
@@ -961,6 +968,7 @@ function renderCtl(){
   const mk=(ic,txt,fn,o)=>{o=o||{};const e=document.createElement('button');e.className='gb'+(o.warn?' warn':'');e.innerHTML=svg(ic)+`<span>${esc(txt)}</span>`;e.disabled=!!o.dis;e.onclick=fn;c.append(e);return e};
   const flip=()=>mk('flip',t('flip'),()=>{GS.flip=!GS.flip;GS.arrows=[];render()});
   const anaBtn=()=>mk('graph',t('analysis'),runAnalysis,{dis:GS.ana&&GS.ana.running});
+  if(GS.kind==='puzzle'&&GS.rush){if(GS.rush.done){mk('bolt','Yana',()=>startRush());mk('puzzle','Masalalar',()=>go('#/puzzles'))}else mk('flag','Tugatish',()=>rushEnd('Siz tugatdingiz'));flip();return}
   if(GS.kind==='puzzle'){
     mk('bulb','Ko\'rsatma',()=>{if(GS.over)return;const u=GS.pz.sol[GS.step];GS.hl=[u.slice(0,2)];GS.hinted=true;drawBoard()},{dis:GS.over});
     mk('puzzle','Yechim',showSolution,{dis:GS.over});
@@ -1087,6 +1095,20 @@ $('#hintBtn').onclick=async()=>{
 };
 
 /* ---------- masala o'yini ---------- */
+/* ---------- masala yugurish ---------- */
+function startRush(){const sh=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  const list=[...sh(PZ.filter(p=>p.lv===1)),...sh(PZ.filter(p=>p.lv===2)),...sh(PZ.filter(p=>p.lv===3))];
+  GS=newGS('puzzle');GS.rush={i:-1,score:0,strikes:0,end:Date.now()+180000,list,done:false};setupBoard();rushNext();
+  const my=GS,T=setInterval(()=>{if(GS!==my||my.rush.done){clearInterval(T);return}if(Date.now()>=my.rush.end)rushEnd('Vaqt tugadi');else renderStatus()},250);onLeave(()=>clearInterval(T))}
+function rushNext(){const my=GS,r=my.rush;r.i++;if(r.i>=r.list.length){rushEnd('Barcha masalalar yechildi!');return}
+  const pz=r.list[r.i];my.pz=pz;my.start=pz.fen;my.chess=new Chess(pz.fen);my.me=my.chess.turn();my.step=0;my.fails=0;my.over=false;my.busy=false;my.sel=null;my.hl=[];my.arrows=[];render()}
+async function rushEnd(why){const my=GS,r=my.rush;if(r.done)return;r.done=true;my.over=true;my.busy=true;beep('end');r.msg=why;render();
+  let res=null;if(ME){try{res=await rpc('rush_submit',{p_score:r.score});if(res.gain){ME.coins+=res.gain;renderTop()}}catch(e){toast(errMsg(e))}}
+  let top=[];try{top=await rpc('rush_top')}catch(e){}
+  if(my!==GS)return;
+  modal(`<div class="rushres"><div class="rbig">${r.score}</div><b>ta masala · ${esc(why)}</b>${res?`<p>${res.record?'🏆 Yangi rekord!':'Sizning rekordingiz: '+res.best} · Reytingda ${res.rank}-o'rin${res.gain?` · +${res.gain} tanga`:''}</p>`:'<p class="mute">Natijani saqlash uchun kiring.</p>'}
+    <h3 style="margin-top:6px">Eng yaxshilar</h3><div class="list">${top.slice(0,10).map((p,i)=>`<div class="li"><span class="rkn">${i+1}</span>${avHtml(p,'sm')}<div class="grow">${flag(p.country)} ${esc(p.username)}</div><span class="val">${p.score}</span></div>`).join('')||'<p class="mute">Hali hech kim yo\'q.</p>'}</div>
+    <div class="stack" style="margin-top:10px"><button class="btn gold" id="rAgain">Yana o'ynash</button><button class="btn line" data-close>Yopish</button></div></div>`,b=>{b.querySelector('#rAgain').onclick=()=>{$('#modal').hidden=true;startRush()}})}
 function openPuzzle(id){
   const pz=findPz(id);if(!pz){status('Masala topilmadi','');return}
   GS=newGS('puzzle');GS.pz=pz;GS.start=pz.fen;GS.chess=new Chess(pz.fen);GS.me=GS.chess.turn();GS.step=0;GS.pzOk=false;GS.fails=0;setupBoard();render();
@@ -1094,6 +1116,10 @@ function openPuzzle(id){
 function puzzleMove(m){
   const my=GS,exp=my.pz.sol[my.step];
   const okMove=(m.from+m.to===exp.slice(0,4)&&(exp.length<5||m.promotion===exp[4]))||my.chess.in_checkmate();
+  if(my.rush){const r=my.rush;if(r.done)return;
+    if(!okMove){r.strikes++;beep('bad');my.busy=true;render();setTimeout(()=>{if(my!==GS)return;if(r.strikes>=3)rushEnd('3 ta xato');else rushNext()},450);return}
+    my.step++;if(my.chess.in_checkmate()||my.step>=my.pz.sol.length){r.score++;beep('ok');my.busy=true;render();setTimeout(()=>{if(my===GS)rushNext()},350);return}
+    my.busy=true;render();setTimeout(()=>{if(my!==GS)return;const x=my.chess.move(U(my.pz.sol[my.step]));my.step++;beep(x&&x.captured?'cap':'move');my.busy=false;render()},350);return}
   if(!okMove){my.fails++;beep('bad');my.pzMsg="Noto'g'ri, yana urinib ko'ring";my.pzSub='Ko\'rsatma tugmasi yordam beradi.';my.busy=true;render();
     setTimeout(()=>{if(my!==GS)return;my.chess.undo();my.busy=false;render()},650);return}
   my.step++;

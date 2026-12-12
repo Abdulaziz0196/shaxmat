@@ -497,3 +497,7 @@ html.hats .mp::before{content:"";position:absolute;width:62%;height:52%;left:40%
 .dt b{font-size:14px}.dt .pb{height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin:6px 0 2px}.dt .pb i{display:block;height:100%;background:var(--g);border-radius:99px}
 .dt .btn svg,.dt .pr svg{width:16px;height:16px}.dt .pr{display:inline-flex;gap:4px;align-items:center;font-weight:700;color:var(--gold2)}
 .dcard.inv{grid-template-columns:1fr auto;align-items:center;background:linear-gradient(135deg,rgba(124,58,237,.18),rgba(59,130,246,.08)),var(--panel)}
+
+.rushban{display:flex;align-items:center;gap:12px;padding:14px 16px;margin-bottom:12px;border-radius:20px;text-decoration:none;color:#fff;background:linear-gradient(135deg,#f97316,#db2777 55%,#7c3aed);box-shadow:0 12px 30px rgba(219,39,119,.3)}
+.rushban .rbi{font-size:30px;animation:fl 1.2s ease-in-out infinite}.rushban b{font-size:17px;display:block}.rushban small{display:block;opacity:.9;font-size:12px}
+.rushres{text-align:center;display:grid;gap:6px}.rushres .rbig{font:800 64px/1 Cinzel,serif;background:var(--g);-webkit-background-clip:text;background-clip:text;color:transparent}.rushres .list{text-align:left}
