@@ -1297,5 +1297,29 @@ language sql stable security definer set search_path = public as $$
     'rush', coalesce((select json_agg(r) from (select p.username, p.avatar, p.vip, p.country, max(s.score) as v from public.rush_scores s join public.profiles p on p.id = s.uid where not p.banned group by p.id order by max(s.score) desc limit 3) r), '[]'::json)) $$;
 grant execute on function public.hall_of_fame() to anon, authenticated;
 
+-- ============ Darslar ============
+create table if not exists public.lesson_done (
+  uid uuid not null references public.profiles(id) on delete cascade,
+  lid text not null,
+  at timestamptz not null default now(),
+  primary key (uid, lid));
+alter table public.lesson_done enable row level security;
+drop policy if exists ld_read on public.lesson_done;
+create policy ld_read on public.lesson_done for select to authenticated using (uid = auth.uid());
+grant select on public.lesson_done to authenticated;
+create or replace function public.lesson_done(p_lid text) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if auth.uid() is null then raise exception 'Kirish kerak'; end if;
+  if p_lid not in ('l1','l2','l3','l4','l5','l6') then raise exception 'Noma''lum dars'; end if;
+  insert into public.lesson_done (uid, lid) values (auth.uid(), p_lid) on conflict do nothing;
+  get diagnostics n = row_count;
+  if n = 0 then return 0; end if;
+  update public.profiles set coins = coins + 15 where id = auth.uid();
+  return 15;
+end $$;
+grant execute on function public.lesson_done(text) to authenticated;
+
 -- PostgREST yangi funksiyalarni ko'rishi uchun
 notify pgrst, 'reload schema';

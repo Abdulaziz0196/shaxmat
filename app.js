@@ -7,6 +7,7 @@ const hasSrv=!!(cfg.url&&cfg.anonKey&&window.supabase);
 const sb=hasSrv?supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const SF_URL=window.SHX_SF_URL||new URL('vendor/stockfish.js',location.href).href;
 const PZ=window.SHX_PUZZLES||[];
+const LES=window.SHX_LESSONS||[];
 const TCS=[{n:'Vaqtsiz',ic:'inf'},{n:'3 + 2',m:3,i:2,ic:'bolt'},{n:'5 + 3',m:5,i:3,ic:'flame'},{n:'10 + 0',m:10,i:0,ic:'clock'},{n:'15 + 10',m:15,i:10,ic:'clock'}];
 const TCK=['Vaqtsiz','Blits','Blits','Tezkor','Tezkor'];
 const LV=[{n:'Oson',skill:1,t:250},{n:"O'rta",skill:8,t:500},{n:'Kuchli',skill:15,t:1000},{n:'Maksimal',skill:20,t:2200}];
@@ -112,7 +113,7 @@ function explain(fen,u,an){
 }
 
 /* ---------- marshrutlar ---------- */
-const VIEWS=['welcome','home','play','bot','top','tours','tour','shop','profile','friends','chat','puzzles','settings','auth','game','admin'];
+const VIEWS=['welcome','home','play','bot','top','tours','tour','shop','profile','friends','chat','puzzles','learn','settings','auth','game','admin'];
 const TABOF={home:'home',welcome:'home',top:'top',tours:'tours',tour:'tours',shop:'shop',profile:'profile'};
 const TABVIEWS=['home','welcome','top','tours','shop'];
 let curView='';
@@ -144,6 +145,7 @@ async function route(){
   if(r==='puzzles'){show('puzzles');loadPuzzles(q);return}
   if(r==='pz'&&arg){show('game');openPuzzle(arg);return}
   if(r==='rush'){show('game');startRush();return}
+  if(r==='learn'){if(arg){show('game');openLesson(arg,parts[2]!=null?+parts[2]:null)}else{show('learn');loadLearn()}return}
   if(r==='settings'){show('settings');loadSettings();return}
   if(r==='admin'){if(!ME||!ME.is_admin){toast('Faqat admin uchun');go('#/');return}show('admin');loadAdmin(q||'dash');return}
   if(r==='g'&&arg){if(!hasSrv){go('#/');return}show('game');openLive(arg).then(()=>{if(q==='ana'&&ME&&ME.is_admin&&GS&&GS.id===arg&&GS.g&&GS.g.status!=='active'&&GS.g.status!=='waiting')runAnalysis()});return}
@@ -323,6 +325,7 @@ async function loadHome(){
   // tavsiyalar
   const rec=[];const dp=dailyPuzzle();
   if(dp)rec.push(`<a class="ri" href="#/pz/${dp.id}"><span class="ic">${svg('puzzle')}</span><div><b>Kunlik masala</b><small>${esc(dp.title)} · +20 tanga</small></div></a>`);
+  {const pr=lesProg(),nx=LES.find(l=>(pr[l.id]||0)<l.steps.length);if(nx)rec.push(`<a class="ri" href="#/learn/${nx.id}"><span class="ic">🎓</span><div><b>Shaxmat darsi: ${esc(nx.title)}</b><small>O'zbekcha interaktiv dars · +15 tanga</small></div></a>`)}
   rec.push(`<a class="ri" href="#/bot"><span class="ic">${svg('bot')}</span><div><b>Kompyuter bilan mashq</b><small>4 daraja, reytingsiz</small></div></a>`);
   if(ME){try{const {data}=await sb.from('games').select('id').eq('status','active').or(`white.eq.${ME.id},black.eq.${ME.id}`).limit(1);if(data&&data[0])rec.unshift(`<a class="ri" href="#/g/${data[0].id}" style="border-color:var(--gold)"><span class="ic">${svg('bolt')}</span><div><b>O'yiningiz davom etmoqda</b><small>Qaytish uchun bosing</small></div></a>`)}catch(e){}}
   if(hasSrv){try{const {data}=await sb.from('games').select('id,tc,w:profiles!games_white_fkey(username,rating),b:profiles!games_black_fkey(username,rating)').eq('status','active').order('updated_at',{ascending:false}).limit(2);
@@ -614,6 +617,8 @@ async function loadPuzzles(q){
   const B=$('#pzBox');const bv=ME?BOARDS[ME.board]||BOARDS.classic:BOARDS.classic;
   {let rb=$('#rushBan');if(!rb){rb=document.createElement('a');rb.id='rushBan';rb.className='rushban';rb.href='#/rush';$('#pzSeg').before(rb)}
    rb.innerHTML=`<span class="rbi">⚡</span><div class="grow"><b>Masala yugurish</b><small>3 daqiqa, 3 ta xato. Iloji boricha ko'p yeching!</small><small id="rushMe"></small></div><span class="btn gold sm">Boshlash</span>`;
+   let lb=$('#lesBan');if(!lb){lb=document.createElement('a');lb.id='lesBan';lb.className='rushban lesban';lb.href='#/learn';rb.after(lb)}
+   lb.innerHTML=`<span class="rbi">🎓</span><div class="grow"><b>Shaxmat darslari</b><small>${LES.length} ta dars o'zbek tilida: noldan ustagacha</small></div><span class="btn gold sm">Ochish</span>`;
    if(ME)rpc('rush_best').then(v=>{const e=$('#rushMe');if(e&&v)e.textContent='Rekordingiz: '+v}).catch(()=>{})}B.style.setProperty('--lt',bv[0]);B.style.setProperty('--dk',bv[1]);
   if(pzCat==='daily'){const d=dailyPuzzle();if(!d){B.innerHTML='';return}const ok=done.has(d.id);
     B.innerHTML=`<a class="daily" href="#/pz/${d.id}"><div class="mini8">${miniBoard(d.fen)}</div><div><div class="tag gold">${new Date().toLocaleDateString()}</div><h2 style="font:700 22px Cinzel,serif;margin:8px 0 4px">Kunlik masala</h2><p class="mute" style="margin:0">${new Chess(d.fen).turn()==='w'?'Oq':'Qora'} yuradi. ${esc(d.title)}.</p><p style="margin:8px 0 0;font-weight:700;color:var(--gold2)">${ok?'✓ '+t('solved'):'+20 bonus tanga'}</p></div></a>
@@ -860,7 +865,7 @@ function drawBoard(){
 function playerRow(c){
   const g=GS.g,ch=pos();let p=null,nm,sub='';
   if(GS.kind==='practice'){if(c===GS.me){p=ME;nm=ME?ME.username:'Siz';sub=ME?String(ME.rating):''}else{p={avatar:'a8'};nm='Stockfish';sub=LV[GS.lvl].n}}
-  else if(GS.kind==='puzzle'){if(c===GS.me){p=ME;nm=ME?ME.username:'Siz';sub='Siz yechasiz'}else{p={avatar:'a8'};nm='Masala';sub=GS.pz.title}}
+  else if(GS.kind==='puzzle'){if(c===GS.me){p=ME;nm=ME?ME.username:'Siz';sub='Siz yechasiz'}else{p={avatar:'a8'};nm=GS.lesson?'Ustoz':'Masala';sub=GS.pz.title}}
   else{const id=g&&(c==='w'?g.white:g.black);p=id&&GS.nm[id];nm=p?p.username:(g&&g.status==='waiting'?'Raqib kutilmoqda':'?');sub=p?`${p.rating}`:''}
   const cnt={w:{p:8,n:2,b:2,r:2,q:1},b:{p:8,n:2,b:2,r:2,q:1}};
   for(const row of ch.board())for(const x of row)if(x&&x.type!=='k')cnt[x.color][x.type]--;
@@ -931,10 +936,14 @@ function renderMoves(){
   $$('#moves [data-p]').forEach(s=>s.onclick=()=>{const p=+s.dataset.p;GS.view=p>=hs.length?null:p;GS.arrows=[];render()});
 }
 function renderStatus(){
+  renderLesson();
   const g=GS.g,ch=GS.chess;
   if(GS.kind==='puzzle'&&GS.rush){const r=GS.rush,ms=Math.max(0,r.end-Date.now()),t2=`${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}`;
     if(r.done)return status(`Natija: ${r.score} ta masala`,r.msg||'');
     return status(`⏱ ${t2}  ·  ✓ ${r.score}`,`${'❌'.repeat(r.strikes)}${'▫️'.repeat(3-r.strikes)}  ${GS.me==='w'?'Oq':'Qora'} yuradi · ${GS.pz.title}`)}
+  if(GS.kind==='puzzle'&&GS.lesson){const L=GS.lesson;if(!L.st.sol)return status(L.l.title,'Diqqat bilan o\'qing va keyingi qadamga o\'ting.');
+    if(GS.over)return status(GS.pzOk?"To'g'ri! Barakalla":'Yechim ko\'rsatildi','Keyingi qadamga o\'ting.');
+    return status(GS.pzMsg||((GS.me==='w'?'Oq':'Qora')+' yuradi'),GS.pzSub||'Topshiriqni bajaring.')}
   if(GS.kind==='puzzle'){if(GS.view!=null){status('Yurishlar tarixi','');return}
     if(GS.over){status(GS.pzOk?'To\'g\'ri! Masala yechildi':'Yechim ko\'rsatildi',GS.pzMsg||'');return}
     status(GS.pzMsg||((GS.me==='w'?'Oq':'Qora')+' yuradi'),GS.pzSub||`${GS.pz.title}. Eng kuchli yurishni toping.`);return}
@@ -980,6 +989,11 @@ function renderCtl(){
   const flip=()=>mk('flip',t('flip'),()=>{GS.flip=!GS.flip;GS.arrows=[];render()});
   const anaBtn=()=>mk('graph',t('analysis'),runAnalysis,{dis:GS.ana&&GS.ana.running});
   if(GS.kind==='puzzle'&&GS.rush){if(GS.rush.done){mk('bolt','Yana',()=>startRush());mk('puzzle','Masalalar',()=>go('#/puzzles'))}else mk('flag','Tugatish',()=>rushEnd('Siz tugatdingiz'));flip();return}
+  if(GS.kind==='puzzle'&&GS.lesson){const L=GS.lesson;
+    if(L.st.sol&&!GS.over){mk('bulb','Ko\'rsatma',()=>{const u=GS.pz.sol[GS.step];GS.hl=[u.slice(0,2)];GS.hinted=true;drawBoard()});mk('puzzle','Yechim',showSolution)}
+    mk('back','Oldingi',()=>go(`#/learn/${L.l.id}/${L.idx-1}`),{dis:!L.idx});
+    if(GS.over)mk('bolt',L.idx+1<L.l.steps.length?'Keyingi':'Tugatish',lessonNext);
+    mk('puzzle','Darslar',()=>go('#/learn'));return}
   if(GS.kind==='puzzle'){
     mk('bulb','Ko\'rsatma',()=>{if(GS.over)return;const u=GS.pz.sol[GS.step];GS.hl=[u.slice(0,2)];GS.hinted=true;drawBoard()},{dis:GS.over});
     mk('puzzle','Yechim',showSolution,{dis:GS.over});
@@ -1124,6 +1138,36 @@ function openPuzzle(id){
   const pz=findPz(id);if(!pz){status('Masala topilmadi','');return}
   GS=newGS('puzzle');GS.pz=pz;GS.start=pz.fen;GS.chess=new Chess(pz.fen);GS.me=GS.chess.turn();GS.step=0;GS.pzOk=false;GS.fails=0;setupBoard();render();
 }
+/* ---------- darslar ---------- */
+const lesProg=()=>LS.get('les')||{};
+function lesSave(id,n){const p=lesProg();if((p[id]||0)<n){p[id]=n;LS.set('les',p)}}
+async function loadLearn(){
+  let srv=new Set();if(ME){try{const {data}=await sb.from('lesson_done').select('lid');(data||[]).forEach(x=>srv.add(x.lid))}catch(e){}}
+  const pr=lesProg();
+  $('#lesList').innerHTML=LES.map((l,i)=>{const n=l.steps.length,d=srv.has(l.id)?n:Math.min(pr[l.id]||0,n),pct=Math.round(d/n*100);
+    return `<a class="lesc${d>=n?' done':''}" href="#/learn/${l.id}"><span class="lic">${l.ic}</span><div class="grow"><small class="mute">${i+1}-dars · ${n} qadam</small><b>${esc(l.title)}</b><small class="mute">${esc(l.sub)}</small><div class="bar"><i style="width:${pct}%"></i></div></div><span class="lst">${d>=n?'✓':pct?pct+'%':'▶'}</span></a>`}).join('');
+}
+function openLesson(id,idx){
+  const l=LES.find(x=>x.id===id);if(!l){go('#/learn');return}
+  if(idx==null||isNaN(idx)){const d=lesProg()[id]||0;idx=d>=l.steps.length?0:d}
+  idx=Math.max(0,Math.min(idx,l.steps.length-1));const st=l.steps[idx];
+  GS=newGS('puzzle');GS.lesson={l,idx,st};GS.pz={id:'les-'+id+'-'+idx,title:l.title,fen:st.fen,sol:st.sol||[],lv:0};GS.start=st.fen;GS.chess=new Chess(st.fen);
+  GS.me=st.sol?GS.chess.turn():'w';GS.step=0;GS.pzOk=false;GS.fails=0;
+  if(!st.sol){GS.over=true;GS.pzOk=true;lesSave(id,idx+1);if(idx+1>=l.steps.length)lessonFinish(l)}
+  setupBoard();render();
+}
+function lessonNext(){const L=GS.lesson;if(!L)return;if(L.idx+1<L.l.steps.length)go(`#/learn/${L.l.id}/${L.idx+1}`);else go('#/learn')}
+async function lessonFinish(l){
+  if(!ME){toast('Dars tugadi! Tanga olish uchun hisobga kiring.');return}
+  try{const g=await rpc('lesson_done',{p_lid:l.id});if(g>0){ME.coins+=g;renderTop();toast(`Dars tugadi! +${g} tanga`);beep('ok')}}catch(e){}
+}
+function renderLesson(){
+  const c=$('#lesCard');if(!c)return;const L=GS&&GS.kind==='puzzle'&&GS.lesson;c.hidden=!L;if(!L)return;
+  const n=L.l.steps.length,last=L.idx+1>=n;
+  c.innerHTML=`<div class="lh"><span>${L.l.ic} ${esc(L.l.title)}</span><span class="mute">${L.idx+1} / ${n}</span></div><div class="ldots">${L.l.steps.map((_,i)=>`<i class="${i<L.idx?'d':i===L.idx?'c':''}"></i>`).join('')}</div>
+    <p>${esc(L.st.t)}</p>${GS.over?`<button class="btn gold sm" id="lesNext">${last?"Darslarga qaytish":"Keyingi qadam →"}</button>`:GS.pzMsg?`<small class="${/^Noto/.test(GS.pzMsg)?'err':'ok'}">${esc(GS.pzMsg)}</small>`:''}`;
+  const b=$('#lesNext');if(b)b.onclick=lessonNext;
+}
 function puzzleMove(m){
   const my=GS,exp=my.pz.sol[my.step];
   const okMove=(m.from+m.to===exp.slice(0,4)&&(exp.length<5||m.promotion===exp[4]))||my.chess.in_checkmate();
@@ -1140,6 +1184,7 @@ function puzzleMove(m){
 }
 async function puzzleSolved(){
   const my=GS;my.over=true;my.pzOk=true;beep('ok');
+  if(my.lesson){const L=my.lesson;my.pzMsg="To'g'ri! Barakalla.";lesSave(L.l.id,L.idx+1);render();if(L.idx+1>=L.l.steps.length)lessonFinish(L.l);return}
   const clean=!my.fails&&!my.hinted;const d=pzDone();d.add(my.pz.id);LS.set('pz',[...d]);
   my.pzMsg=clean?'Birinchi urinishda topdingiz!':'Keyingi safar ko\'rsatmasiz urinib ko\'ring.';render();
   if(ME&&clean){try{const g=await rpc('puzzle_solved',{p_pid:my.pz.id,p_level:my.pz.lv});if(g>0){ME.coins+=g;ME.puzzles++;renderTop();toast(`+${g} tanga`)}}catch(e){}}
