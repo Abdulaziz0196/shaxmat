@@ -761,15 +761,24 @@ function playerRow(c){
   return`${avHtml(p,'sm')}<div class="pi"><b>${p&&p.country?flag(p.country)+' ':''}${link}</b><small>${esc(sub)} <span class="cap">${GS.kind==='puzzle'?'':caps}</span>${diff>0&&GS.kind!=='puzzle'?` +${diff}`:''}</small></div><span class="clk" id="clk-${c}" hidden></span>`;
 }
 function status(x,s,think){const e=$('#status');e.textContent=x;e.className=think?'think':'';$('#sub').textContent=s||''}
+function updEval(on){
+  const bar=$('#evb');if(!bar)return;bar.hidden=!on;if(!on)return;
+  const my=GS,fen=my.chess.fen(),paint=()=>{const e=my.ev;if(!e||my!==GS)return;const top=bottomColor()==='b';const w=$('#evbW');w.style.height=e.pct+'%';w.style.top=top?'0':'';w.style.bottom=top?'':'0';$('#evbT').textContent=e.txt;$('#evbT').className=e.pct>=50?(top?'tp':'bt'):(top?'bt':'tp')};
+  paint();if(my.evFen===fen)return;my.evFen=fen;
+  const g=new Chess(fen);if(g.in_checkmate()){my.ev={pct:g.turn()==='w'?0:100,txt:'#'};paint();return}if(g.game_over()){my.ev={pct:50,txt:'½'};paint();return}
+  analyze(fen,{multipv:1,skill:20,t:350}).then(an=>{if(my!==GS||my.chess.fen()!==fen||!an.lines.length)return;const l=an.lines[0],sg=g.turn()==='w'?1:-1;
+    let pct,txt;if(l.mate!=null){const m=l.mate*sg;pct=m>0?100:0;txt='M'+Math.abs(l.mate)}else{const cp=l.cp*sg;pct=Math.round(50+50*(2/(1+Math.exp(-0.004*cp))-1));txt=(Math.abs(cp)/100).toFixed(1)}
+    my.ev={pct:Math.max(3,Math.min(97,pct)),txt};paint()}).catch(()=>{});
+}
 function canAdvise(){const g=GS&&GS.g;return !!(GS&&ME&&ME.is_admin&&(GS.kind==='practice'||(GS.kind==='live'&&g&&!g.rated&&GS.me&&g.status==='active')))}
 function render(){
   if(!GS)return;
   const g=GS.g,b=bottomColor();
   $('#topP').innerHTML=playerRow(opp(b));$('#botP').innerHTML=playerRow(b);
   drawBoard();renderMoves();renderStatus();renderCtl();renderEnd();
-  const canAdv=canAdvise();
+  const canAdv=canAdvise();updEval(canAdv);
   $('#advCard').hidden=!canAdv;$('#hintTxt').textContent=GS.hint||'';
-  if(canAdv&&SET.autoHint&&!GS.over&&!GS.busy&&GS.view==null&&GS.chess.turn()===GS.me){const f=GS.chess.fen();if(GS.hintFen!==f){GS.hintFen=f;setTimeout(()=>{if(GS&&GS.chess.fen()===f&&!GS.busy)$('#hintBtn').click()},250)}}
+  if(canAdv&&SET.autoHint&&!GS.over&&!GS.busy&&GS.view==null&&GS.chess.turn()===GS.me){const f=GS.chess.fen();if(GS.hintFen!==f){GS.hintFen=f;setTimeout(()=>{if(GS&&GS.chess.fen()===f&&!GS.busy){hintAuto=true;$('#hintBtn').click()}},250)}}
   $('#drawBanner').hidden=!(GS.kind==='live'&&g&&g.status==='active'&&g.draw_by&&GS.me&&g.draw_by!==ME.id);
   const sh=GS.kind==='live'&&g&&g.status==='waiting'&&ME&&g.creator===ME.id&&!g.tid;
   $('#shareBox').hidden=!sh;
@@ -939,6 +948,7 @@ function practiceUndo(){
   GS.arrows=[];GS.hint='';GS.sel=null;GS.view=null;render();
   if(GS.chess.turn()!==GS.me)practiceEngine();
 }
+let hintAuto=false;
 $('#hintBtn').onclick=async()=>{
   if(!GS||!ME||!ME.is_admin)return;
   if(GS.kind==='live'&&(!GS.g||GS.g.rated))return;
@@ -946,7 +956,8 @@ $('#hintBtn').onclick=async()=>{
   const an=await analyze(fen,{multipv:3,skill:20,t:900});
   if(my!==GS||!an.lines.length)return;
   const cols=['#22c55e','#38bdf8','#94a3b8'];
-  my.arrows=an.lines.slice(0,3).map((l,i)=>({...U(l.pv[0]),c:cols[i],w:i?.14:.22,o:i?.6:.9}));
+  const one=hintAuto;hintAuto=false;
+  my.arrows=an.lines.slice(0,one?1:3).map((l,i)=>({...U(l.pv[0]),c:cols[i],w:i?.14:.22,o:i?.6:.9}));
   const s=an.lines.map(l=>pvSan(fen,l.pv,1)[0]);
   my.hint=`Eng yaxshi yurish: ${s[0]} (baho ${fmtEv(an.lines[0])}).${s.length>1?' Boshqa variantlar: '+s.slice(1).join(', ')+'.':''}\n\n${explain(fen,an.lines[0].pv[0],an)}`;
   render();

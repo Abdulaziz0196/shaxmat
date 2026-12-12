@@ -356,3 +356,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .pzr{display:flex;align-items:center;gap:8px;margin-top:6px}.pzr input{flex:1}
 
 .gb.on{border-color:var(--gold);color:var(--gold2);background:rgba(226,176,74,.12)}
+
+.brow{display:flex;align-items:stretch;gap:2px}
+.brow .bx{flex:1;min-width:0}
+.evb{flex:none;width:16px;margin:10px 0 10px 4px;border-radius:6px;background:#23252c;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.evb i{position:absolute;left:0;right:0;height:50%;background:#efeae0;transition:height .5s}
+.evb span{position:absolute;left:0;right:0;text-align:center;font-size:9px;font-weight:700;z-index:1}
+.evb span.bt{bottom:4px;color:#23252c}.evb span.tp{top:4px;color:#efeae0}
