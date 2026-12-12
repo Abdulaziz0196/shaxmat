@@ -1016,7 +1016,7 @@ async function admTours(B){
   const d0=new Date(Date.now()+10*60000);d0.setSeconds(0,0);const loc=new Date(d0-d0.getTimezoneOffset()*60000).toISOString().slice(0,16);
   B.innerHTML=`<form class="card" id="tF" style="display:grid;gap:10px"><h3>Yangi turnir</h3>
     <div class="seg" id="tKind" style="margin:0"><button type="button" data-k="cup" class="on">Saralash + Final</button><button type="button" data-k="one">Bitta bosqich</button></div>
-    <label class="f">Nomi<input id="tN" maxlength="50" placeholder="Masalan: Shanba Blits Kubogi" required></label>
+    <label class="f">Nomi<input id="tN" maxlength="50" value="Global Chess Kubogi" required></label>
     <div class="g2"><label class="f">Vaqt nazorati<select id="tTc">${TCS.map((x,i)=>`<option value="${i}"${i===1?' selected':''}>${esc(x.n)}</option>`).join('')}</select></label>
     <label class="f"><span id="tSL">Saralash boshlanishi</span><input id="tS" type="datetime-local" value="${loc}" required></label>
     <label class="f"><span id="tML">Saralash davomiyligi (daqiqa)</span><input id="tM" type="number" min="10" max="10080" value="60" required></label>
@@ -1024,7 +1024,7 @@ async function admTours(B){
     <label class="f cupf">Final davomiyligi (daqiqa)<input id="tFM" type="number" min="10" max="1440" value="60"></label>
     <label class="f cupf">Finalga nechta kishi chiqadi<select id="tSz">${[4,8,16,32].map(n=>`<option${n===8?' selected':''}>${n}</option>`).join('')}</select></label>
     <label class="f">Qo'shimcha tanga sovrini (ixtiyoriy)<input id="tC" type="number" min="0" value="0"></label></div>
-    <label class="f"><span id="tPL">Final sovrini (o'yinchilarga ko'rinadi)</span><input id="tP" maxlength="80" placeholder="Masalan: 1-o'rin 200 000 so'm, 2-o'rin 100 000 so'm, 3-o'rin 50 000 so'm"></label>
+    <label class="f"><span id="tPL">Final sovrini (o'yinchilarga ko'rinadi)</span><input id="tP" maxlength="80" value="1-o'rin 300 000 so'm, 2-o'rin 200 000 so'm, 3-o'rin 100 000 so'm"></label>
     <p class="mute" style="margin:0">Kirish bepul. Sovrinni o'zingiz berasiz: turnir tugagach g'oliblar ro'yxati shu yerda chiqadi, ular bilan chatda bog'lanasiz.</p>
     <button class="btn gold">Turnir yaratish</button></form>
     <h3 style="margin-top:14px">Turnirlar</h3>${(data||[]).map(x=>{const s=tStat(x),ps=byT[x.id]||[];return`<div class="ucard"><div class="row" style="justify-content:space-between"><b>${stageTag(x)}${esc(x.name)}</b><span class="tag ${s==='live'?'live':s==='soon'?'gold':''}">${s==='live'?'JONLI':s==='soon'?'TEZ ORADA':'TUGADI'}</span></div>
