@@ -382,3 +382,26 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .wtop{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 10px}.wtop>div{background:var(--bg2);border:1px solid var(--line2);border-radius:12px;padding:8px 10px;display:grid;gap:2px}
 .wtop small{font-size:11px}.wev,.wbm{font-size:22px;font-variant-numeric:tabular-nums}.wbm{color:#22c55e}
 .wdot{width:10px;height:10px;border-radius:50%;flex:none}
+
+/* ---------- qishki bezak ---------- */
+#snow{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none}
+html.winter{background:radial-gradient(1100px 620px at 85% -10%,rgba(125,211,252,.16),transparent 60%),radial-gradient(900px 520px at -10% 35%,rgba(99,102,241,.10),transparent 60%),radial-gradient(800px 400px at 50% 110%,rgba(186,230,253,.08),transparent 60%),#060a12;background-attachment:fixed}
+html.winter body{background:transparent}
+html.winter header.top{border-bottom-color:rgba(186,230,253,.22)}
+html.winter header.top::after{content:"";position:absolute;left:0;right:0;bottom:-7px;height:10px;pointer-events:none;
+  background:radial-gradient(circle,#f87171 0 2.6px,transparent 3.4px) 0 0/48px 10px repeat-x,radial-gradient(circle,#facc15 0 2.6px,transparent 3.4px) 12px 0/48px 10px repeat-x,radial-gradient(circle,#4ade80 0 2.6px,transparent 3.4px) 24px 0/48px 10px repeat-x,radial-gradient(circle,#38bdf8 0 2.6px,transparent 3.4px) 36px 0/48px 10px repeat-x;
+  filter:drop-shadow(0 0 4px rgba(255,255,255,.55));animation:glow 2.4s ease-in-out infinite alternate}
+@keyframes glow{from{opacity:.55}to{opacity:1}}
+html.winter .pcard,html.winter .tile,html.winter .mode,html.winter .card{position:relative}
+html.winter .pcard::before,html.winter .tile::before,html.winter .mode::before{content:"";position:absolute;left:-1px;right:-1px;top:-1px;height:12px;z-index:2;pointer-events:none;border-radius:inherit;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12' preserveAspectRatio='none'%3E%3Cpath d='M0 0h120v5c-6 0-8 5-14 5s-7-4-13-4-8 6-15 6-7-5-13-5-9 4-15 4-7-5-13-5-8 5-14 5S6 5 0 5z' fill='%23f1f8ff'/%3E%3C/svg%3E") top/100% 100% no-repeat;opacity:.92;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+html.winter .pcard{border-color:rgba(186,230,253,.35);background:linear-gradient(135deg,#172338,#0c1220)}
+html.winter .pcard::after{background:radial-gradient(circle,rgba(125,211,252,.22),transparent 70%)}
+html.winter .card{border-color:rgba(148,197,255,.16)}
+html.winter .mode .mi{box-shadow:inset 0 0 0 1px rgba(186,230,253,.18),0 0 18px rgba(125,211,252,.10)}
+html.winter .t2{background:linear-gradient(135deg,#0ea5e9,#1e3a8a)}
+html.winter .t3{background:linear-gradient(135deg,#7c3aed,#312e81)}
+html.winter .ph::after{content:" ❄";color:#bae6fd;font-size:.7em;vertical-align:middle}
+.wflake{display:inline-block;color:#bae6fd;margin-left:6px;font-size:18px;animation:spin 9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){html.winter header.top::after,.wflake{animation:none}}

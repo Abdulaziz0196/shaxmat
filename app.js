@@ -27,7 +27,7 @@ const SET=Object.assign({lang:'uz',light:false,sound:true,notif:false},LS.get('s
 const D=window.SHX_I18N||{uz:{}};
 const t=k=>(D[SET.lang]&&D[SET.lang][k])||(D.uz&&D.uz[k])||k;
 function applyI18n(){document.documentElement.lang=SET.lang;$$('[data-i]').forEach(e=>{e.textContent=t(e.dataset.i)});$$('[data-ip]').forEach(e=>{e.placeholder=t(e.dataset.ip)})}
-function applyTheme(){document.documentElement.toggleAttribute('data-light',!!SET.light);document.querySelector('meta[name=theme-color]').content=SET.light?'#f3efe6':'#0b0d12'}
+function applyTheme(){setTimeout(()=>{try{applyWinter()}catch(e){}});document.documentElement.toggleAttribute('data-light',!!SET.light);document.querySelector('meta[name=theme-color]').content=SET.light?'#f3efe6':'#0b0d12'}
 function saveSet(){LS.set('set',SET)}
 
 /* ---------- yordamchilar ---------- */
@@ -588,6 +588,7 @@ function loadSettings(){
     <div class="sr"><span>${t('language')}</span><select id="sLang"><option value="uz">O'zbekcha</option><option value="ru">Русский</option><option value="en">English</option></select></div>
     <div class="sr"><span>${t('theme')}</span><div class="seg" style="margin:0;width:auto"><button data-th="0" class="${SET.light?'':'on'}">${t('dark')}</button><button data-th="1" class="${SET.light?'on':''}">${t('light')}</button></div></div>
     <div class="sr"><span>${t('sound')}</span><button class="sw${SET.sound?' on':''}" id="sSound" aria-label="${t('sound')}"></button></div>
+    <div class="sr"><span>Qishki bezak ❄</span><button class="sw${winterOn()?' on':''}" id="sWin" aria-label="Qishki bezak"></button></div>
     <div class="sr"><span>${t('notif')}</span><button class="sw${SET.notif?' on':''}" id="sNotif" aria-label="${t('notif')}"></button></div>
     ${ME?`<div class="sr"><span>${t('board')}</span><select id="sBoard">${boards.map(b=>`<option value="${b}"${ME.board===b?' selected':''}>${b}</option>`).join('')}</select></div>
     <div class="sr"><span>${t('country')}</span><select id="sCountry">${COUNTRIES.map(c=>`<option value="${c[0]}"${ME.country===c[0]?' selected':''}>${flag(c[0])} ${esc(c[1])}</option>`).join('')}</select></div>
@@ -600,6 +601,7 @@ function loadSettings(){
   $('#sLang').value=SET.lang;$('#sLang').onchange=e=>{SET.lang=e.target.value;saveSet();applyI18n();renderTop();loadSettings()};
   $$('[data-th]').forEach(b=>b.onclick=()=>{SET.light=b.dataset.th==='1';saveSet();applyTheme();loadSettings()});
   $('#sSound').onclick=()=>{SET.sound=!SET.sound;saveSet();beep('ok');loadSettings()};
+  $('#sWin').onclick=()=>{SET.winter=!winterOn();saveSet();applyWinter();loadSettings()};
   $('#sNotif').onclick=async()=>{if(!SET.notif&&'Notification' in window){const r=await Notification.requestPermission();if(r!=='granted'){toast('Brauzer ruxsat bermadi');return}}SET.notif=!SET.notif;saveSet();loadSettings()};
   $('#sInst').onclick=async()=>{if(installEv){installEv.prompt();await installEv.userChoice;installEv=null}else toast("Brauzer menyusidan \"Bosh ekranga qo'shish\" ni tanlang")};
   if(ME){
@@ -1183,6 +1185,23 @@ async function admMsg(B){
   B.innerHTML=`<form class="card" id="amF" style="display:grid;gap:10px"><h3>Foydalanuvchiga xabar</h3><p class="mute" style="margin:0">Admin har kimga yoza oladi. Masalan turnir g'olibiga.</p><input id="amU" placeholder="Foydalanuvchi nomi" autocapitalize="none" required><textarea id="amT" maxlength="500" required placeholder="Xabar matni"></textarea><button class="btn gold">Yuborish</button></form>`;
   $('#amF').onsubmit=async e=>{e.preventDefault();const {data}=await sb.from('profiles').select('id').ilike('username',$('#amU').value.trim().replace(/[%_\\]/g,'\\$&')).limit(1);if(!data||!data[0]){toast('Foydalanuvchi topilmadi');return}
     try{await admDo('send_message',{p_to:data[0].id,p_body:$('#amT').value},'Yuborildi');$('#amT').value=''}catch(x){}};
+}
+
+/* ---------- qishki bezak: qor yog'ishi ---------- */
+function winterOn(){if(SET.winter!=null)return SET.winter;const m=new Date().getMonth();return m===11||m<=1}
+let snowRAF=null;
+function applyWinter(){const on=winterOn()&&!SET.light;document.documentElement.classList.toggle('winter',on);
+  const cv=$('#snow');if(!cv)return;cancelAnimationFrame(snowRAF);snowRAF=null;const cx=cv.getContext('2d');
+  if(!on||matchMedia('(prefers-reduced-motion: reduce)').matches){cx.clearRect(0,0,cv.width,cv.height);cv.hidden=!on;if(on)drawStatic();return}
+  cv.hidden=false;let W,H,F=[];const dpr=Math.min(2,devicePixelRatio||1);
+  const size=()=>{W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0);const n=Math.round(Math.min(90,W*H/14000));
+    F=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,r:.8+Math.random()*2.4,s:.3+Math.random()*.9,d:Math.random()*6.28,o:.35+Math.random()*.55}))};
+  size();onresize=size;
+  const step=()=>{snowRAF=requestAnimationFrame(step);if(document.hidden)return;cx.clearRect(0,0,W,H);
+    for(const f of F){f.y+=f.s;f.d+=.01;f.x+=Math.sin(f.d)*.35;if(f.y>H+4){f.y=-4;f.x=Math.random()*W}if(f.x>W+4)f.x=-4;if(f.x<-4)f.x=W+4;
+      cx.globalAlpha=f.o;cx.fillStyle='#fff';cx.beginPath();cx.arc(f.x,f.y,f.r,0,6.283);cx.fill()}};
+  step();
+  function drawStatic(){}
 }
 
 /* ---------- ishga tushirish ---------- */
