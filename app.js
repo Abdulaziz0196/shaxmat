@@ -866,13 +866,25 @@ function drawBoard(){
     if((i&7)===0)h+=`<span class="co r">${sq[1]}</span>`;if(i>55)h+=`<span class="co f">${sq[0]}</span>`;
     if(p)h+=`<span class="pc t-${p.type} ${p.color==='w'?'pw':'pb'}">${GL[p.type]+VS}</span>`;h+='</div>';
   }
-  $('#board').innerHTML=h;
+  const BE=$('#board');if(BE._h!==h){BE.innerHTML=h;BE._h=h}
+  if(GS.view==null){if(GS._an!=null&&hv.length===GS._an+1&&lm&&lm.from)animChess(lm);GS._an=hv.length}
   const cen=sq=>{let f=sq.charCodeAt(0)-97,r=8-+sq[1];if(bottomColor()==='b'){f=7-f;r=7-r}return[f+.5,r+.5]};
   let arr=GS.arrows;
   if(GS.view!=null){arr=[];const a=GS.ana;if(a&&a.best[GS.view])arr=[{...U(a.best[GS.view]),c:'#22c55e',w:.18,o:.85}]}
   $('#ag').innerHTML=arr.map(a=>{const[x1,y1]=cen(a.from),[x2,y2]=cen(a.to);const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),k=(L-.45)/L,ux=dx/L,uy=dy/L,ex=x1+dx*k,ey=y1+dy*k,hw=(a.w||.2)*1.6,hl=.38,bx=x2-ux*.12,by=y2-uy*.12;
     return`<g opacity="${a.o||.85}"><line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${a.c}" stroke-width="${a.w||.2}" stroke-linecap="round"/><polygon fill="${a.c}" points="${bx},${by} ${bx-ux*hl-uy*hw},${by-uy*hl+ux*hw} ${bx-ux*hl+uy*hw},${by-uy*hl-ux*hw}"/></g>`}).join('');
 }
+// shaxmat yurishi animatsiyasi: dona sirpanadi, olingan dona so'nadi
+function animChess(lm){try{const el=$('#board'),cell=sq=>el.querySelector(`[data-sq="${sq}"]`);
+  const slide=(f,t,d)=>{const a=cell(f),b=cell(t),pc=b&&b.querySelector('.pc');if(!a||!pc||!pc.animate)return;const A=a.getBoundingClientRect(),B=b.getBoundingClientRect();
+    pc.style.zIndex=6;pc.animate([{transform:`translate(${A.left-B.left}px,${A.top-B.top}px) scale(1.12)`},{transform:`translate(${(A.left-B.left)*.15}px,${(A.top-B.top)*.15}px) scale(1.12)`,offset:.82},{transform:'translate(0,0) scale(1)'}],{duration:d||260,easing:'cubic-bezier(.35,.1,.2,1)'}).onfinish=()=>{pc.style.zIndex='';pc.animate([{transform:'scale(1)'},{transform:'scale(1.06,.94)'},{transform:'scale(1)'}],{duration:160})}};
+  if(!(GS._drag&&Date.now()-GS._drag<1500))slide(lm.from,lm.to);GS._drag=0;
+  if(lm.flags.includes('k'))slide('h'+lm.from[1],'f'+lm.from[1],320);if(lm.flags.includes('q'))slide('a'+lm.from[1],'d'+lm.from[1],320);
+  if(lm.captured){const cs=lm.flags.includes('e')?lm.to[0]+lm.from[1]:lm.to;const c=cell(cs);if(c){const g=document.createElement('span');g.className=`pc t-${lm.captured} ${lm.color==='w'?'pb':'pw'} pgone`;g.textContent=GL[lm.captured]+VS;c.appendChild(g);
+    g.animate([{opacity:1,transform:'scale(1)'},{opacity:1,transform:'scale(1.2)',filter:'brightness(1.8)',offset:.35},{opacity:0,transform:'scale(.2) rotate(40deg)'}],{duration:420,delay:150,easing:'ease-in',fill:'both'}).onfinish=()=>g.remove();
+    if(c.animate)c.animate([{boxShadow:'inset 0 0 0 0 rgba(239,68,68,0)'},{boxShadow:'inset 0 0 30px 6px rgba(239,68,68,.55)'},{boxShadow:'inset 0 0 0 0 rgba(239,68,68,0)'}],{duration:600,delay:120})}}
+  if(lm.san&&lm.san.includes('+')){const ch=pos();const k=kingSq(ch.turn(),ch);const kc=k&&cell(k);if(kc&&kc.animate)kc.animate([{transform:'translateX(0)'},{transform:'translateX(-3px)'},{transform:'translateX(3px)'},{transform:'translateX(0)'}],{duration:260,delay:260,iterations:2})}
+}catch(e){}}
 function playerRow(c){
   const g=GS.g,ch=pos();let p=null,nm,sub='';
   if(GS.kind==='practice'){if(c===GS.me){p=ME;nm=ME?ME.username:'Siz';sub=ME?String(ME.rating):''}else{p={avatar:'a8'};nm='Stockfish';sub=LV[GS.lvl].n}}
@@ -1055,7 +1067,7 @@ $('#board').addEventListener('pointerdown',e=>{
 addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;drag.moved=true;document.body.append(drag.gh);drag.pc.style.opacity=.25}drag.gh.style.left=e.clientX+'px';drag.gh.style.top=e.clientY+'px'});
 function endDrag(e){if(!drag)return;const d=drag;drag=null;d.gh.remove();d.pc.style.opacity='';if(!d.moved||!e||!GS)return;
   const x=document.elementFromPoint(e.clientX,e.clientY),s=x&&x.closest&&x.closest('.sq');
-  if(s&&s.dataset.sq!==d.sq&&GS.chess.moves({square:d.sq,verbose:true}).some(m=>m.to===s.dataset.sq))tryMove(d.sq,s.dataset.sq)}
+  if(s&&s.dataset.sq!==d.sq&&GS.chess.moves({square:d.sq,verbose:true}).some(m=>m.to===s.dataset.sq)){GS._drag=Date.now();tryMove(d.sq,s.dataset.sq)}}
 addEventListener('pointerup',endDrag);addEventListener('pointercancel',()=>endDrag());
 function tryMove(from,to){
   const p=GS.chess.get(from);
@@ -1188,7 +1200,8 @@ let ckTab='on',CKL={tc:1,rated:true};
 async function ckTopHtml(){const {data}=await sb.from('profiles').select(PCOLS+',ck_rating,ck_games,ck_wins').gt('ck_games',0).eq('banned',false).order('ck_rating',{ascending:false}).limit(100);
   const d=data||[];return d.length?d.map((p,i)=>`<div class="li"${ME&&p.id===ME.id?' style="background:rgba(226,176,74,.08);border-radius:10px"':''}><span class="rkn">${i<3?['🥇','🥈','🥉'][i]:i+1}</span>${avHtml(p,'sm')}<div class="grow">${flag(p.country)} ${nmHtml(p)}<small>${p.ck_games} o'yin · ${p.ck_wins} g'alaba</small></div><span class="val">${p.ck_rating}</span></div>`).join(''):'<p class="mute" style="padding:10px">Hali reytingli shashka o\'yini o\'ynalmagan. Birinchi bo\'ling!</p>'}
 async function ckStat(){const e=$('#ckStat');if(!e||!hasSrv)return;try{const [n,s]=await Promise.all([loadOnline(),rpc('ck_stats')]);
-  e.innerHTML=`<span><i class="ldot"></i>${n??'–'} onlayn</span><span>⛀ ${s.active} ta o'yin ketmoqda</span><span>⏳ ${s.waiting} ta raqib kutmoqda</span>`}catch(x){}}
+  e.innerHTML=`<div><b><i class="ldot"></i>${n??'–'}</b><small>onlayn</small></div><div><b>${s.active}</b><small>o'yin ketmoqda</small></div><div><b>${s.waiting}</b><small>raqib kutmoqda</small></div><div><b>${s.players}</b><small>shashkachi</small></div>`}catch(x){}
+  const m=$('#ckMine');if(m&&ME){const {data}=await sb.from('profiles').select('ck_rating,ck_games,ck_wins').eq('id',ME.id).maybeSingle();if(data)m.innerHTML=`<span class="ckbadge">⛀ ${data.ck_rating}</span><small>${data.ck_games} o'yin · ${data.ck_wins} g'alaba</small>`}}
 async function loadCheckers(q){
   if(q&&['on','bot','two','top'].includes(q))ckTab=q;
   $$('#ckTabs button').forEach(b=>{b.classList.toggle('on',b.dataset.t===ckTab);b.onclick=()=>{ckTab=b.dataset.t;loadCheckers()}});
@@ -1197,14 +1210,12 @@ async function loadCheckers(q){
   if(ckTab==='bot'||ckTab==='two'){window.SHX_CHECKERS.mount(R,{beep,toast,modal,mode:ckTab});return}
   if(ckTab==='top'){R.innerHTML='<div class="card list" id="ckTop"><p class="mute">Yuklanmoqda</p></div>';$('#ckTop').innerHTML=await ckTopHtml();return}
   if(!hasSrv){R.innerHTML='<p class="mute">Server ulanmagan.</p>';return}
-  R.innerHTML=`<div class="cols"><div class="card">
-    ${ME?`<div class="ckme">${avHtml(ME,'sm')}<b>${esc(ME.username)}</b><span class="mute">Shashka reytingi:</span><b class="elo" id="ckMyR">…</b></div>`:''}
-    <div class="lab">Vaqt nazorati</div><div class="chips" id="ckTc"></div><div class="lab">O'yin turi</div><div class="chips" id="ckRt"></div>
-    <div class="stack"><button class="btn gold big ibtn" id="ckQuick">⛀ <span>Raqib topish</span></button><button class="btn line ibtn" id="ckLink"><svg><use href="#i-link"/></svg><span>Havola orqali do'st bilan</span></button></div></div>
+  R.innerHTML=`<div class="cols"><div class="card ckplay">
+    <div class="lab">Vaqt nazorati</div><div class="cktc" id="ckTc"></div><div class="lab">O'yin turi</div><div class="chips" id="ckRt"></div>
+    <div class="stack"><button class="btn gold big ibtn ckgo" id="ckQuick"><span class="ckspin">⛀</span><span>Raqib topish</span></button><button class="btn line ibtn" id="ckLink"><svg><use href="#i-link"/></svg><span>Havola orqali do'st bilan</span></button></div></div>
     <div class="card"><h3 class="hic">⛀ <span>Ochiq o'yinlar</span></h3><div id="ckOpen"><p class="mute">Yuklanmoqda</p></div>
     <h3 class="hic" style="margin-top:16px"><svg><use href="#i-eye"/></svg><span>Hozir o'ynalayotganlar</span></h3><div id="ckLive"></div></div></div>`;
-  const rc=()=>{chips($('#ckTc'),CKTC.map((x,i)=>[i,x[1]+' '+x[0]]),CKL.tc,v=>{CKL.tc=v;rc()});chips($('#ckRt'),[[true,'Reytingli'],[false,'Reytingsiz']],CKL.rated,v=>{CKL.rated=v;rc()})};rc();
-  if(ME)sb.from('profiles').select('ck_rating').eq('id',ME.id).maybeSingle().then(({data})=>{const e=$('#ckMyR');if(e&&data)e.textContent=data.ck_rating});
+  const rc=()=>{const tcE=$('#ckTc');tcE.innerHTML=CKTC.map((x,i)=>`<button class="${CKL.tc===i?'on':''}" data-v="${i}"><i>${x[1]}</i><b>${x[0]}</b><small>${['Blits','Tezkor','Rapid','Klassik'][i]}</small></button>`).join('');[...tcE.children].forEach(b=>b.onclick=()=>{CKL.tc=+b.dataset.v;rc()});chips($('#ckRt'),[[true,'Reytingli'],[false,'Reytingsiz']],CKL.rated,v=>{CKL.rated=v;rc()})};rc();
   const act=async(path,body,btn)=>{if(needLogin())return;if(btn)btn.disabled=true;try{const g=await authApi(path,body);go('#/ck/'+g.id)}catch(e){toast(errMsg(e))}finally{if(btn)btn.disabled=false}};
   $('#ckQuick').onclick=e=>act('/ck/quick',{tc:CKL.tc,rated:CKL.rated},e.currentTarget);
   $('#ckLink').onclick=e=>act('/ck/create',{tc:CKL.tc,rated:CKL.rated,color:'r'},e.currentTarget);
@@ -1214,8 +1225,8 @@ async function loadCheckers(q){
     const nm=await names([...(op||[]).map(g=>g.creator),...(lv||[]).flatMap(g=>[g.white,g.black])]);
     const ckR=async ids=>{ids=[...new Set(ids.filter(Boolean))];if(!ids.length)return{};const {data}=await sb.from('profiles').select('id,ck_rating').in('id',ids);const m={};(data||[]).forEach(x=>m[x.id]=x.ck_rating);return m};
     const cr=await ckR(Object.keys(nm));const o=$('#ckOpen'),l=$('#ckLive');if(!o)return;
-    o.innerHTML=(op||[]).length?op.map(g=>{const p=nm[g.creator]||{};const mine=ME&&g.creator===ME.id;return`<div class="li">${avHtml(p,'sm')}<div class="grow">${nmHtml(p)} <small>${cr[g.creator]||1200} · ${CKTC[g.tc][0]} · ${g.rated?'reytingli':'reytingsiz'}</small></div>${mine?`<a class="btn line sm" href="#/ck/${g.id}">Sizniki</a>`:`<button class="btn gold sm" data-j="${g.id}">O'ynash</button>`}</div>`}).join(''):'<p class="mute">Hozir ochiq o\'yin yo\'q. "Raqib topish" ni bosing, kimdir qo\'shilishini kutamiz.</p>';
-    l.innerHTML=(lv||[]).length?lv.map(g=>{const w=nm[g.white]||{},b=nm[g.black]||{};return`<a class="li" href="#/ck/${g.id}" style="text-decoration:none;color:inherit"><span>⛀</span><div class="grow"><b>${esc(w.username||'?')}</b> <small>(${cr[g.white]||1200})</small> – <b>${esc(b.username||'?')}</b> <small>(${cr[g.black]||1200})</small><small>${CKTC[g.tc][0]} · ${g.moves.length} yurish</small></div><span class="btn line sm">Kuzatish</span></a>`}).join(''):'<p class="mute">Hozir hech kim o\'ynamayapti.</p>';
+    o.innerHTML=(op||[]).length?op.map(g=>{const p=nm[g.creator]||{};const mine=ME&&g.creator===ME.id;return`<div class="ckrow">${avHtml(p,'sm')}<div class="grow">${nmHtml(p)}<small><span class="ckbadge sm">⛀ ${cr[g.creator]||1200}</span> ${CKTC[g.tc][1]} ${CKTC[g.tc][0]} · ${g.rated?'reytingli':'reytingsiz'}</small></div>${mine?`<a class="btn line sm" href="#/ck/${g.id}">Sizniki</a>`:`<button class="btn gold sm" data-j="${g.id}">O'ynash</button>`}</div>`}).join(''):'<p class="mute">Hozir ochiq o\'yin yo\'q. "Raqib topish" ni bosing, kimdir qo\'shilishini kutamiz.</p>';
+    l.innerHTML=(lv||[]).length?'<div class="cklive">'+lv.map(g=>{const w=nm[g.white]||{},b=nm[g.black]||{};return`<a class="cklv" href="#/ck/${g.id}"><div class="${window.SHX_CHECKERS.boardCls()} ckmini8">${window.SHX_CHECKERS.boardHtml(g.board,{})}</div><div class="cklvn"><b>⚪ ${esc(w.username||'?')}</b><b>⚫ ${esc(b.username||'?')}</b><small>${CKTC[g.tc][0]} · ${g.moves.length} yurish</small></div><span class="tag live">JONLI</span></a>`}).join('')+'</div>':'<p class="mute">Hozir hech kim o\'ynamayapti.</p>';
     $$('#ckOpen [data-j]').forEach(b=>b.onclick=()=>act('/ck/join',{id:b.dataset.j},b))};
   lists();const T2=setInterval(()=>{if(!document.hidden)lists()},4000);onLeave(()=>clearInterval(T2));
 }
