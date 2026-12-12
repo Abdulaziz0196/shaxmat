@@ -1,5 +1,5 @@
 // Kichik kirish serveri (Supabase GoTrue bilan mos): ro'yxatdan o'tish, kirish, tokenni yangilash.
-import http from 'node:http';import {AsyncLocalStorage} from 'node:async_hooks';const ALS=new AsyncLocalStorage();import crypto from 'node:crypto';import pg from 'pg';
+import http from 'node:http';import {AsyncLocalStorage} from 'node:async_hooks';const ALS=new AsyncLocalStorage();import crypto from 'node:crypto';import pg from 'pg';import webpush from 'web-push';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 const SECRET=process.env.JWT_SECRET;if(!SECRET||SECRET.length<32)throw new Error('JWT_SECRET kamida 32 belgi');
 const db=new pg.Pool({connectionString:process.env.DATABASE_URL,max:5});
@@ -103,6 +103,31 @@ async function adminPassword(b,claims){if(!claims||!claims.sub)throw[401,'Avval 
   const pw=String(b.password||'');if(pw.length<6)throw[422,'Parol kamida 6 belgi'];
   const r=await db.query('update auth.users set password_hash=$2 where id=$1::uuid returning id',[String(b.user_id||''),await hash(pw)]).catch(()=>({rowCount:0}));if(!r.rowCount)throw[404,'Foydalanuvchi topilmadi'];
   await db.query('delete from auth.refresh_tokens where user_id=$1',[r.rows[0].id]);return{ok:true}}
+// ---- Web Push (telefon bildirishnomalari) ----
+await db.query(`create table if not exists auth.push_subs(endpoint text primary key,user_id uuid not null references auth.users on delete cascade,p256dh text not null,auth text not null,created_at timestamptz not null default now());
+create table if not exists auth.kv(k text primary key,v text not null)`);
+let VAPID=(await db.query("select v from auth.kv where k='vapid'")).rows[0];
+if(!VAPID){const k=webpush.generateVAPIDKeys();await db.query("insert into auth.kv(k,v) values('vapid',$1) on conflict do nothing",[JSON.stringify(k)]);VAPID=(await db.query("select v from auth.kv where k='vapid'")).rows[0]}
+VAPID=JSON.parse(VAPID.v);webpush.setVapidDetails('mailto:admin@'+RPID.replace(/^localhost$/,'example.com'),VAPID.publicKey,VAPID.privateKey);
+async function pushKey(){return{key:VAPID.publicKey}}
+async function pushSub(b,claims){if(!claims||!claims.sub)throw[401,'Avval kiring'];const e=String(b.endpoint||''),k=b.keys||{};
+  if(!/^https:\/\//.test(e)||!k.p256dh||!k.auth||e.length>1000)throw[422,"Obuna noto'g'ri"];
+  await db.query('insert into auth.push_subs(endpoint,user_id,p256dh,auth) values($1,$2,$3,$4) on conflict(endpoint) do update set user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth',[e,claims.sub,String(k.p256dh),String(k.auth)]);
+  const n=await db.query('select count(*)::int n from auth.push_subs where user_id=$1',[claims.sub]);if(n.rows[0].n>10)await db.query('delete from auth.push_subs where endpoint in (select endpoint from auth.push_subs where user_id=$1 order by created_at limit $2)',[claims.sub,n.rows[0].n-10]);
+  return{ok:true}}
+async function pushUnsub(b,claims){if(!claims||!claims.sub)throw[401,'Avval kiring'];await db.query('delete from auth.push_subs where endpoint=$1 and user_id=$2',[String(b.endpoint||''),claims.sub]);return{ok:true}}
+let tgSay=null;
+const SITEURL='https://'+RPID;
+setInterval(async()=>{try{
+  const r=await db.query('select o.id,o.uid,o.body,l.chat_id from public.tg_outbox o left join public.tg_links l on l.uid=o.uid and l.enabled where o.sent_at is null order by o.id limit 25');
+  for(const x of r.rows){await db.query('update public.tg_outbox set sent_at=now() where id=$1',[x.id]);
+    if(x.chat_id&&tgSay){await tgSay(x.chat_id,x.body+'\n\n'+SITEURL);await new Promise(r=>setTimeout(r,60))}
+    const subs=await db.query('select * from auth.push_subs where user_id=$1',[x.uid]);
+    for(const sb of subs.rows){try{await webpush.sendNotification({endpoint:sb.endpoint,keys:{p256dh:sb.p256dh,auth:sb.auth}},JSON.stringify({title:'Global Chess',body:x.body,url:SITEURL+'/'}),{TTL:3600})}
+      catch(e){if(e.statusCode===404||e.statusCode===410)await db.query('delete from auth.push_subs where endpoint=$1',[sb.endpoint])}}}
+  await db.query("delete from public.tg_outbox where created_at<now()-interval '3 days'")}catch(e){}},4000);
+setInterval(()=>db.query('select public.tg_tour_remind()').catch(()=>{}),60000);
+
 http.createServer(async(req,res)=>{ALS.enterWith(req);
   const u=new URL(req.url,'http://x');const p=u.pathname.replace(/^\/auth\/v1/,'');
   try{
@@ -130,8 +155,8 @@ http.createServer(async(req,res)=>{ALS.enterWith(req);
         return send(res,200,await session(x.rows[0]))}
       return err(res,400,'Unsupported grant type','validation_failed')}
     const claims=verify((req.headers.authorization||'').replace(/^Bearer /,''));
-    const ext={'/passkey/options':passkeyOptions,'/passkey/verify':passkeyVerify,'/google':google,'/methods':methods,'/turn':turnCreds,'/password':setPassword,'/admin/password':adminPassword}[p];
-    if(ext&&(req.method==='POST'||p==='/methods'||p==='/turn')){
+    const ext={'/passkey/options':passkeyOptions,'/passkey/verify':passkeyVerify,'/google':google,'/methods':methods,'/turn':turnCreds,'/password':setPassword,'/admin/password':adminPassword,'/push/key':pushKey,'/push/subscribe':pushSub,'/push/unsubscribe':pushUnsub}[p];
+    if(ext&&(req.method==='POST'||p==='/methods'||p==='/turn'||p==='/push/key')){
       if(limited(req))return err(res,429,"Juda ko'p urinish, bir daqiqadan keyin qayta urinib ko'ring",'over_request_rate_limit');
       try{return send(res,200,await ext(req.method==='POST'?await body(req):{},claims))}
       catch(e){if(Array.isArray(e))return err(res,e[0],e[1],'auth_error');console.error(e);return err(res,400,"Tasdiqlab bo'lmadi: "+(e.message||e),'auth_error')}}
@@ -163,8 +188,5 @@ if(TG){
       await say(chat,`♟ Global Chess boti.\nHisobingizni ulash uchun saytga kiring: Sozlamalar → Telegram.\n${site}`)}
   }catch(e){await new Promise(r=>setTimeout(r,5000))}}};
   poll();
-  setInterval(async()=>{try{const r=await db.query('select o.id,o.body,l.chat_id from public.tg_outbox o join public.tg_links l on l.uid=o.uid and l.enabled where o.sent_at is null order by o.id limit 25');
-    for(const x of r.rows){await say(x.chat_id,x.body+'\n\n'+site);await db.query('update public.tg_outbox set sent_at=now() where id=$1',[x.id]);await new Promise(r=>setTimeout(r,60))}
-    await db.query("delete from public.tg_outbox where created_at<now()-interval '3 days' or (sent_at is null and not exists(select 1 from public.tg_links l where l.uid=tg_outbox.uid and l.enabled))")}catch(e){}},4000);
-  setInterval(()=>db.query('select public.tg_tour_remind()').catch(()=>{}),60000);
+  tgSay=say;
 }

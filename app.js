@@ -652,7 +652,7 @@ function loadSettings(){
     <div class="sr"><span>${t('install')}</span><button class="btn line sm" id="sInst">${t('install')}</button></div>
     <div class="sr" style="display:grid"><b>${t('privacy')}</b><span class="mute">${t('privacyTxt')}</span></div>
     <div class="sr"><span>Klassik versiya (Claude bilan, akam bilan)</span><a class="btn line sm" href="klassik.html">Ochish</a></div>
-    ${ME&&hasSrv?`<div class="sr" style="display:grid;gap:8px"><b>Kirish usullari</b><span class="mute" id="sMeth">…</span><div class="row" style="flex-wrap:wrap">${pkOK()?`<button class="btn line sm" id="sPk">Face ID qo'shish</button>`:''}${cfg.googleClientId?`<button class="btn line sm" id="sG">Google'ni ulash</button>`:''}<button class="btn line sm" id="sPw">Parolni o'zgartirish</button></div></div><div class="sr" style="display:grid;gap:4px"><b>✈️ Telegram bildirishnomalari</b><div id="tgBox"><span class="mute">…</span></div></div>`:''}
+    ${ME&&hasSrv?`<div class="sr" style="display:grid;gap:8px"><b>Kirish usullari</b><span class="mute" id="sMeth">…</span><div class="row" style="flex-wrap:wrap">${pkOK()?`<button class="btn line sm" id="sPk">Face ID qo'shish</button>`:''}${cfg.googleClientId?`<button class="btn line sm" id="sG">Google'ni ulash</button>`:''}<button class="btn line sm" id="sPw">Parolni o'zgartirish</button></div></div><div class="sr" style="display:grid;gap:4px"><b>✈️ Telegram bildirishnomalari</b><div id="tgBox"><span class="mute">…</span></div></div><div class="sr" style="display:grid;gap:4px"><b>📱 Telefon bildirishnomalari</b><div id="pushBox"><span class="mute">…</span></div></div>`:''}
     ${ME?`<div class="sr"><span>${esc(ME.username)}</span><button class="btn red sm" id="sOut">${t('logout')}</button></div>`:''}<p class="mute" style="font-size:11px;margin:10px 0 0">Avatar ikonkalari: <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (Lorc, Delapouite, Skoll), CC BY 3.0.</p>`;
   $('#sLang').value=SET.lang;$('#sLang').onchange=e=>{SET.lang=e.target.value;saveSet();applyI18n();renderTop();loadSettings()};
   $$('[data-th]').forEach(b=>b.onclick=()=>{SET.light=b.dataset.th==='1';saveSet();applyTheme();loadSettings()});
@@ -660,13 +660,13 @@ function loadSettings(){
   $('#sWin').onclick=()=>{SET.winter=!winterOn();saveSet();applyWinter();loadSettings()};
   $('#sHat').onclick=()=>{SET.hat=!hatOn();saveSet();applyWinter();loadSettings()};
   $('#sNotif').onclick=async()=>{if(!SET.notif&&'Notification' in window){const r=await Notification.requestPermission();if(r!=='granted'){toast('Brauzer ruxsat bermadi');return}}SET.notif=!SET.notif;saveSet();loadSettings()};
-  $('#sInst').onclick=async()=>{if(installEv){installEv.prompt();await installEv.userChoice;installEv=null}else toast("Brauzer menyusidan \"Bosh ekranga qo'shish\" ni tanlang")};
+  $('#sInst').onclick=async()=>{if(installEv){installEv.prompt();await installEv.userChoice;installEv=null}else installHelp()};
   if(ME){
     $('#sBoard').onchange=async e=>{try{Object.assign(ME,await rpc('update_profile',{p_board:e.target.value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
     $('#sCountry').onchange=async e=>{try{Object.assign(ME,await rpc('update_profile',{p_country:e.target.value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
     $('#sSave').onclick=async()=>{try{Object.assign(ME,await rpc('update_profile',{p_bio:$('#sBio').value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
     if($('#sPw'))$('#sPw').onclick=()=>pwModal(false);
-    tgBox();
+    tgBox();pushBox();
     if($('#sMeth'))authApi('/methods').then(m=>{const e=$('#sMeth');if(e)e.textContent=[m.password?'Parol':'',m.passkeys?`Face ID (${m.passkeys})`:'',...m.google.map(g=>'Google: '+g)].filter(Boolean).join(' · ')}).catch(()=>{});
     if($('#sPk'))$('#sPk').onclick=addPasskey;if($('#sG'))$('#sG').onclick=linkGoogle;
     $('#sOut').onclick=async()=>{await sb.auth.signOut();ME=null;MYITEMS=new Set();renderTop();go('#/')};
@@ -1147,6 +1147,28 @@ function openPuzzle(id){
   const pz=findPz(id);if(!pz){status('Masala topilmadi','');return}
   GS=newGS('puzzle');GS.pz=pz;GS.start=pz.fen;GS.chess=new Chess(pz.fen);GS.me=GS.chess.turn();GS.step=0;GS.pzOk=false;GS.fails=0;setupBoard();render();
 }
+/* ---------- PWA va push ---------- */
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function installHelp(){
+  if(isStandalone()){toast("Ilova allaqachon o'rnatilgan");return}
+  modal(isIOS?`<h3>📲 iPhone'ga o'rnatish</h3><ol class="ckrl"><li><b>Safari</b>da oching (Chrome emas).</li><li>Pastdagi <b>Ulashish</b> tugmasini bosing (kvadrat va yuqoriga strelka).</li><li><b>"На экран «Домой»"</b> yoki <b>"Add to Home Screen"</b> ni tanlang.</li><li><b>Qo'shish</b> ni bosing. Bosh ekranda Global Chess belgisi paydo bo'ladi.</li><li>Ilovani o'sha belgidan oching va Sozlamalarda telefon bildirishnomalarini yoqing.</li></ol><button class="btn gold" data-close>Tushunarli</button>`
+    :`<h3>📲 Telefonga o'rnatish</h3><ol class="ckrl"><li>Brauzer menyusini oching (⋮).</li><li><b>"Ilovani o'rnatish"</b> yoki <b>"Bosh ekranga qo'shish"</b> ni tanlang.</li><li>Tasdiqlang. Global Chess oddiy ilova kabi ochiladi.</li></ol><button class="btn gold" data-close>Tushunarli</button>`)}
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4);const r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+async function pushBox(){
+  const e=$('#pushBox');if(!e||!ME)return;
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+    e.innerHTML=isIOS&&!isStandalone()?`<p class="mute" style="margin:0 0 8px">iPhone'da bildirishnoma olish uchun avval saytni ilova qilib o'rnating (iOS 16.4 yoki yangisi kerak).</p><button class="btn gold sm" id="pIns">Qanday o'rnatiladi?</button>`:'<p class="mute" style="margin:0">Bu brauzer bildirishnomalarni qo\'llamaydi.</p>';
+    const b=$('#pIns');if(b)b.onclick=installHelp;return}
+  const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();const on=!!sub&&Notification.permission==='granted';
+  e.innerHTML=`<div class="row" style="justify-content:space-between;gap:8px"><span class="mute">${Notification.permission==='denied'?"Bildirishnomalar brauzer sozlamalarida taqiqlangan.":on?'Yoqilgan: shu qurilmaga xabar keladi.':'Yangi xabar, o\'yin va turnirlar haqida shu qurilmaga xabar kelsin.'}</span><button class="sw${on?' on':''}" id="pushOn" aria-label="Telefon bildirishnomalari"></button></div>`;
+  $('#pushOn').onclick=async()=>{try{
+    if(on){await authApi('/push/unsubscribe',{endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe();toast("O'chirildi");return pushBox()}
+    const perm=await Notification.requestPermission();if(perm!=='granted'){toast('Ruxsat berilmadi');return pushBox()}
+    const {key}=await authApi('/push/key');const s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
+    await authApi('/push/subscribe',s.toJSON());toast('Bildirishnomalar yoqildi');pushBox()}catch(x){toast(errMsg(x));pushBox()}};
+}
+
 /* ---------- telegram ---------- */
 async function tgBox(){
   const e=$('#tgBox');if(!e||!ME)return;let st;try{st=await rpc('tg_status')}catch(x){e.innerHTML='';return}

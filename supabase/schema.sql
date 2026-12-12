@@ -1487,7 +1487,8 @@ create or replace function public._tg(p_uid uuid, p_body text, p_offline_only bo
 language plpgsql security definer set search_path = public as $$
 begin
   if p_uid is null then return; end if;
-  if not exists (select 1 from public.tg_links where uid = p_uid and enabled) then return; end if;
+  if not exists (select 1 from public.tg_links where uid = p_uid and enabled)
+     and not (to_regclass('auth.push_subs') is not null and exists (select 1 from auth.push_subs where user_id = p_uid)) then return; end if;
   if p_offline_only and exists (select 1 from public.profiles where id = p_uid and last_seen > now() - interval '2 minutes') then return; end if;
   insert into public.tg_outbox (uid, body) values (p_uid, left(p_body, 1000));
 end $$;
