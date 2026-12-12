@@ -429,8 +429,9 @@ async function loadShop(){
   const {data}=await sb.from('shop_items').select('*').order('sort');const it=data||[];
   const own=id=>{const x=it.find(i=>i.id===id);return(x&&x.price===0)||MYITEMS.has(id)};
   const card=x=>{const o=own(x.id),u=(x.kind==='avatar'&&ME.avatar===x.id)||(x.kind==='board'&&ME.board===x.id);
-    const pic=x.kind==='avatar'?avHtml({avatar:x.id},'lg'):`<div class="mini" style="--blt:${BOARDS[x.id][0]};--bdk:${BOARDS[x.id][1]}">${'<i></i>'.repeat(16)}</div>`;
-    return`<div class="si${o?' own':''}${u?' use':''}">${pic}<b>${esc(x.name)}</b>${u?'<span class="tag gold">Tanlangan</span>':o?`<button class="btn line sm" data-use="${x.id}" data-k="${x.kind}">Tanlash</button>`:`<span class="pr">${svg('coin')}${x.price}</span><button class="btn gold sm" data-buy="${x.id}">Sotib olish</button>`}</div>`};
+    const pic=x.kind==='avatar'?avHtml({avatar:x.id},'lg'):`<div class="mini" style="--blt:${BOARDS[x.id][0]};--bdk:${BOARDS[x.id][1]}">${'<i></i>'.repeat(16)}<span class="mp pw" style="left:6%;top:52%">${GL.n+VS}</span><span class="mp pb" style="left:54%;top:4%">${GL.k+VS}</span></div>`;
+    const st=u?'<span class="sst on">'+svg('check')+'Tanlangan</span>':o?'<span class="sst">Sizda bor</span>':`<span class="pr">${svg('coin')}${x.price}</span>`;
+    return`<div class="si${o?' own':''}${u?' use':''}${x.kind==='board'?' sb':''}"><div class="sip">${pic}</div><b>${esc(x.name)}</b>${st}${u?'':o?`<button class="btn line sm" data-use="${x.id}" data-k="${x.kind}">Tanlash</button>`:`<button class="btn gold sm" data-buy="${x.id}">Sotib olish</button>`}</div>`};
   const vip=it.find(i=>i.id==='vip');
   B.innerHTML=`${vip?`<div class="vipc"><svg><use href="#i-crown"/></svg><div><h3>VIP nishon</h3><div style="opacity:.85;font-size:14px">Ismingiz yonida tasdiq belgisi va avataringizda oltin hoshiya. Butun umrga.</div></div>${ME.vip?'<span class="tag gold">Sizda bor</span>':`<button class="btn gold" data-buy="vip">${svg('coin').replace('<svg>','<svg style="width:18px;height:18px">')} ${vip.price}</button>`}</div>`:''}
     <h2 class="sec">Avatarlar</h2><div class="sgrid">${it.filter(x=>x.kind==='avatar').map(card).join('')}</div>
@@ -589,6 +590,7 @@ function loadSettings(){
     <div class="sr"><span>${t('theme')}</span><div class="seg" style="margin:0;width:auto"><button data-th="0" class="${SET.light?'':'on'}">${t('dark')}</button><button data-th="1" class="${SET.light?'on':''}">${t('light')}</button></div></div>
     <div class="sr"><span>${t('sound')}</span><button class="sw${SET.sound?' on':''}" id="sSound" aria-label="${t('sound')}"></button></div>
     <div class="sr"><span>Qishki bezak ❄</span><button class="sw${winterOn()?' on':''}" id="sWin" aria-label="Qishki bezak"></button></div>
+    <div class="sr"><span>Qorbobo qalpoqchasi 🎅</span><button class="sw${hatOn()?' on':''}" id="sHat" aria-label="Qorbobo qalpoqchasi"></button></div>
     <div class="sr"><span>${t('notif')}</span><button class="sw${SET.notif?' on':''}" id="sNotif" aria-label="${t('notif')}"></button></div>
     ${ME?`<div class="sr"><span>${t('board')}</span><select id="sBoard">${boards.map(b=>`<option value="${b}"${ME.board===b?' selected':''}>${b}</option>`).join('')}</select></div>
     <div class="sr"><span>${t('country')}</span><select id="sCountry">${COUNTRIES.map(c=>`<option value="${c[0]}"${ME.country===c[0]?' selected':''}>${flag(c[0])} ${esc(c[1])}</option>`).join('')}</select></div>
@@ -602,6 +604,7 @@ function loadSettings(){
   $$('[data-th]').forEach(b=>b.onclick=()=>{SET.light=b.dataset.th==='1';saveSet();applyTheme();loadSettings()});
   $('#sSound').onclick=()=>{SET.sound=!SET.sound;saveSet();beep('ok');loadSettings()};
   $('#sWin').onclick=()=>{SET.winter=!winterOn();saveSet();applyWinter();loadSettings()};
+  $('#sHat').onclick=()=>{SET.hat=!hatOn();saveSet();applyWinter();loadSettings()};
   $('#sNotif').onclick=async()=>{if(!SET.notif&&'Notification' in window){const r=await Notification.requestPermission();if(r!=='granted'){toast('Brauzer ruxsat bermadi');return}}SET.notif=!SET.notif;saveSet();loadSettings()};
   $('#sInst').onclick=async()=>{if(installEv){installEv.prompt();await installEv.userChoice;installEv=null}else toast("Brauzer menyusidan \"Bosh ekranga qo'shish\" ni tanlang")};
   if(ME){
@@ -804,7 +807,7 @@ function drawBoard(){
     if(ck===sq)c.push('chk');
     h+=`<div class="${c.join(' ')}" data-sq="${sq}" role="gridcell">`;
     if((i&7)===0)h+=`<span class="co r">${sq[1]}</span>`;if(i>55)h+=`<span class="co f">${sq[0]}</span>`;
-    if(p)h+=`<span class="pc ${p.color==='w'?'pw':'pb'}">${GL[p.type]+VS}</span>`;h+='</div>';
+    if(p)h+=`<span class="pc t-${p.type} ${p.color==='w'?'pw':'pb'}">${GL[p.type]+VS}</span>`;h+='</div>';
   }
   $('#board').innerHTML=h;
   const cen=sq=>{let f=sq.charCodeAt(0)-97,r=8-+sq[1];if(bottomColor()==='b'){f=7-f;r=7-r}return[f+.5,r+.5]};
@@ -1229,9 +1232,10 @@ async function admMsg(B){
 }
 
 /* ---------- qishki bezak: qor yog'ishi ---------- */
+function hatOn(){if(SET.hat!=null)return SET.hat;return winterOn()}
 function winterOn(){if(SET.winter!=null)return SET.winter;const m=new Date().getMonth();return m===11||m<=1}
 let snowRAF=null;
-function applyWinter(){const on=winterOn()&&!SET.light;document.documentElement.classList.toggle('winter',on);
+function applyWinter(){const on=winterOn()&&!SET.light;document.documentElement.classList.toggle('winter',on);document.documentElement.classList.toggle('hats',hatOn());
   const cv=$('#snow');if(!cv)return;cancelAnimationFrame(snowRAF);snowRAF=null;const cx=cv.getContext('2d');
   if(!on||matchMedia('(prefers-reduced-motion: reduce)').matches){cx.clearRect(0,0,cv.width,cv.height);cv.hidden=!on;if(on)drawStatic();return}
   cv.hidden=false;let W,H,F=[],t=0;const dpr=Math.min(2,devicePixelRatio||1);
