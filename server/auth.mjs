@@ -140,3 +140,31 @@ http.createServer(async(req,res)=>{ALS.enterWith(req);
     return err(res,404,'Not found','not_found');
   }catch(e){console.error(e);err(res,500,'Server xatosi','unexpected_failure')}
 }).listen(9999,'0.0.0.0',()=>console.log('auth :9999'));
+
+// ---- Telegram bot: bildirishnomalar (TELEGRAM_BOT_TOKEN bo'lsa ishlaydi) ----
+const TG=String(process.env.TELEGRAM_BOT_TOKEN||'').trim();
+if(TG){
+  const api=async(m,b)=>{const r=await fetch(`${process.env.TELEGRAM_API||'https://api.telegram.org'}/bot${TG}/${m}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b||{}),signal:AbortSignal.timeout(40000)});return r.json()};
+  const site='https://'+RPID;
+  const say=(chat,text)=>api('sendMessage',{chat_id:chat,text,disable_web_page_preview:true}).catch(()=>{});
+  (async()=>{try{const me=await api('getMe');if(me.ok){await db.query("insert into public.app_settings(key,value,updated_at) values('tg_bot',$1,now()) on conflict(key) do update set value=excluded.value,updated_at=now()",[me.result.username]);console.log('Telegram bot:',me.result.username)}else console.log('Telegram token xato:',me.description)}catch(e){console.log('Telegram ulanmadi:',e.message)}})();
+  let off=0;
+  const poll=async()=>{for(;;){try{const r=await api('getUpdates',{offset:off,timeout:30,allowed_updates:['message']});
+    for(const u of (r.result||[])){off=u.update_id+1;const m=u.message;if(!m||!m.text||!m.chat||m.chat.type!=='private')continue;const t=m.text.trim(),chat=m.chat.id;
+      const st=t.match(/^\/start\s+([a-f0-9]{18})$/);
+      if(st){const c=await db.query("delete from public.tg_codes where code=$1 and created_at>now()-interval '1 hour' returning uid",[st[1]]);
+        if(!c.rowCount){await say(chat,"Havola eskirgan. Saytda Sozlamalar → Telegram bo'limidan qaytadan bosing.");continue}
+        await db.query('delete from public.tg_links where chat_id=$1',[chat]);
+        await db.query('insert into public.tg_links(uid,chat_id,enabled) values($1,$2,true) on conflict(uid) do update set chat_id=excluded.chat_id,enabled=true',[c.rows[0].uid,chat]);
+        const n=await db.query('select username from public.profiles where id=$1',[c.rows[0].uid]);
+        await say(chat,`✅ Global Chess hisobingiz ulandi: ${n.rows[0]?.username||''}\n\nEndi bu yerga xabarlar keladi: yangi xabar, do'stlik so'rovi, o'yiningizga kimdir qo'shilganda, turnirlar va eslatmalar.\n\nO'chirish: /stop  ·  Yoqish: /on\n${site}`);continue}
+      if(t==='/stop'){await db.query('update public.tg_links set enabled=false where chat_id=$1',[chat]);await say(chat,"🔕 Bildirishnomalar o'chirildi. Qayta yoqish: /on");continue}
+      if(t==='/on'){const r2=await db.query('update public.tg_links set enabled=true where chat_id=$1',[chat]);await say(chat,r2.rowCount?'🔔 Bildirishnomalar yoqildi.':"Hisob ulanmagan. Saytda Sozlamalar → Telegram bo'limidan ulang.");continue}
+      await say(chat,`♟ Global Chess boti.\nHisobingizni ulash uchun saytga kiring: Sozlamalar → Telegram.\n${site}`)}
+  }catch(e){await new Promise(r=>setTimeout(r,5000))}}};
+  poll();
+  setInterval(async()=>{try{const r=await db.query('select o.id,o.body,l.chat_id from public.tg_outbox o join public.tg_links l on l.uid=o.uid and l.enabled where o.sent_at is null order by o.id limit 25');
+    for(const x of r.rows){await say(x.chat_id,x.body+'\n\n'+site);await db.query('update public.tg_outbox set sent_at=now() where id=$1',[x.id]);await new Promise(r=>setTimeout(r,60))}
+    await db.query("delete from public.tg_outbox where created_at<now()-interval '3 days' or (sent_at is null and not exists(select 1 from public.tg_links l where l.uid=tg_outbox.uid and l.enabled))")}catch(e){}},4000);
+  setInterval(()=>db.query('select public.tg_tour_remind()').catch(()=>{}),60000);
+}

@@ -1460,5 +1460,145 @@ end $$;
 grant execute on function public.club_create(text,text,text,text), public.club_join(uuid), public.club_leave(), public.club_kick(uuid), public.club_edit(text,text), public.admin_club_delete(uuid), public.club_say(text), public.admin_set_tour_team(uuid,boolean) to authenticated;
 grant execute on function public.club_list(), public.club_tour_table(uuid) to anon, authenticated;
 
+-- ============ Telegram bildirishnomalari ============
+create table if not exists public.tg_links (
+  uid uuid primary key references public.profiles(id) on delete cascade,
+  chat_id bigint not null,
+  enabled boolean not null default true,
+  created_at timestamptz not null default now());
+create table if not exists public.tg_codes (
+  code text primary key,
+  uid uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now());
+create table if not exists public.tg_outbox (
+  id bigserial primary key,
+  uid uuid not null references public.profiles(id) on delete cascade,
+  body text not null,
+  created_at timestamptz not null default now(),
+  sent_at timestamptz);
+create index if not exists tg_outbox_unsent on public.tg_outbox(id) where sent_at is null;
+alter table public.tournaments add column if not exists tg_reminded boolean not null default false;
+alter table public.tg_links enable row level security;
+alter table public.tg_codes enable row level security;
+alter table public.tg_outbox enable row level security;
+revoke all on public.tg_links, public.tg_codes, public.tg_outbox from anon, authenticated;
+
+create or replace function public._tg(p_uid uuid, p_body text, p_offline_only boolean default false) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_uid is null then return; end if;
+  if not exists (select 1 from public.tg_links where uid = p_uid and enabled) then return; end if;
+  if p_offline_only and exists (select 1 from public.profiles where id = p_uid and last_seen > now() - interval '2 minutes') then return; end if;
+  insert into public.tg_outbox (uid, body) values (p_uid, left(p_body, 1000));
+end $$;
+
+create or replace function public._uname(p uuid) returns text language sql stable security definer set search_path = public as $$
+  select coalesce((select username from public.profiles where id = p), '?') $$;
+
+create or replace function public._tg_msg() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform public._tg(new.recipient, '💬 ' || public._uname(new.sender) || ': ' || left(new.body, 300), true);
+  return new;
+exception when others then return new;
+end $$;
+drop trigger if exists tg_msg on public.messages;
+create trigger tg_msg after insert on public.messages for each row execute function public._tg_msg();
+
+create or replace function public._tg_friend() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'pending' then perform public._tg(new.addressee, '🤝 ' || public._uname(new.requester) || ' sizni do''st qilib qo''shmoqchi.'); end if;
+  return new;
+exception when others then return new;
+end $$;
+drop trigger if exists tg_friend on public.friendships;
+create trigger tg_friend after insert on public.friendships for each row execute function public._tg_friend();
+
+create or replace function public._tg_game() returns trigger language plpgsql security definer set search_path = public as $$
+declare o uuid;
+begin
+  if old.status = 'waiting' and new.status = 'active' then
+    o := case when new.white = new.creator then new.black else new.white end;
+    perform public._tg(new.creator, '♟ ' || public._uname(o) || ' o''yiningizga qo''shildi! Tezroq kiring, soat yurmoqda.', true);
+  end if;
+  return new;
+exception when others then return new;
+end $$;
+drop trigger if exists tg_game on public.games;
+create trigger tg_game after update of status on public.games for each row execute function public._tg_game();
+
+create or replace function public._tg_flag() returns trigger language plpgsql security definer set search_path = public as $$
+declare a uuid;
+begin
+  for a in select id from public.profiles where is_admin and not banned loop
+    perform public._tg(a, '🚩 Shubhali o''yinchi: ' || public._uname(new.uid) || ' (' || new.kind || '). ' || left(coalesce(new.detail,''), 200));
+  end loop;
+  return new;
+exception when others then return new;
+end $$;
+drop trigger if exists tg_flag on public.flags;
+create trigger tg_flag after insert on public.flags for each row execute function public._tg_flag();
+
+create or replace function public._tg_warn() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform public._tg(new.uid, '⚠️ Admin ogohlantirishi: ' || left(new.body, 500));
+  return new;
+exception when others then return new;
+end $$;
+drop trigger if exists tg_warn on public.warnings;
+create trigger tg_warn after insert on public.warnings for each row execute function public._tg_warn();
+
+create or replace function public._tg_tour() returns trigger language plpgsql security definer set search_path = public as $$
+declare l record;
+begin
+  if new.stage = 'final' then return new; end if;
+  for l in select uid from public.tg_links where enabled loop
+    perform public._tg(l.uid, '🏆 Yangi turnir: ' || new.name || coalesce(' (' || nullif(new.prize,'') || ')', '') || E'\nBoshlanishi: ' || to_char(new.starts_at at time zone 'Asia/Tashkent', 'DD.MM HH24:MI') || ' (Toshkent vaqti)');
+  end loop;
+  return new;
+exception when others then return new;
+end $$;
+drop trigger if exists tg_tour on public.tournaments;
+create trigger tg_tour after insert on public.tournaments for each row execute function public._tg_tour();
+
+-- serverdan har daqiqada chaqiriladi: 10 daqiqadan keyin boshlanadigan turnir ishtirokchilariga eslatma
+create or replace function public.tg_tour_remind() returns int
+language plpgsql security definer set search_path = public as $$
+declare t record; p record; n int := 0;
+begin
+  for t in select * from public.tournaments where not tg_reminded and starts_at between now() and now() + interval '10 minutes' loop
+    update public.tournaments set tg_reminded = true where id = t.id;
+    for p in select uid from public.tournament_players where tid = t.id loop
+      perform public._tg(p.uid, '⏰ "' || t.name || '" turniri ' || greatest(1, ceil(extract(epoch from t.starts_at - now()) / 60))::int || ' daqiqadan keyin boshlanadi!'); n := n + 1;
+    end loop;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.tg_tour_remind() from public, anon, authenticated;
+
+create or replace function public.tg_status() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'bot', (select value from public.app_settings where key = 'tg_bot'),
+    'linked', exists (select 1 from public.tg_links where uid = auth.uid()),
+    'enabled', coalesce((select enabled from public.tg_links where uid = auth.uid()), false)) $$;
+
+create or replace function public.tg_link_code() returns text
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); c text := substr(md5(random()::text || clock_timestamp()::text), 1, 18);
+begin
+  delete from public.tg_codes where uid = u or created_at < now() - interval '1 hour';
+  insert into public.tg_codes (code, uid) values (c, u);
+  return c;
+end $$;
+
+create or replace function public.tg_set(p_on boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin update public.tg_links set enabled = p_on where uid = public._need_user(); end $$;
+
+create or replace function public.tg_unlink() returns void
+language plpgsql security definer set search_path = public as $$
+begin delete from public.tg_links where uid = public._need_user(); end $$;
+grant execute on function public.tg_status(), public.tg_link_code(), public.tg_set(boolean), public.tg_unlink() to authenticated;
+
 -- PostgREST yangi funksiyalarni ko'rishi uchun
 notify pgrst, 'reload schema';

@@ -40,6 +40,7 @@ services:
       EXTRA_ORIGINS: ${EXTRA_ORIGINS:-}
       TURN_SECRET: ${TURN_SECRET:-}
       TURN_PORT: ${TURN_PORT:-3478}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     volumes:
       - ./auth.mjs:/app/auth.mjs:ro
       - ./package.json:/app/package.json:ro

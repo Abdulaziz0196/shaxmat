@@ -651,7 +651,7 @@ function loadSettings(){
     <div class="sr"><span>${t('install')}</span><button class="btn line sm" id="sInst">${t('install')}</button></div>
     <div class="sr" style="display:grid"><b>${t('privacy')}</b><span class="mute">${t('privacyTxt')}</span></div>
     <div class="sr"><span>Klassik versiya (Claude bilan, akam bilan)</span><a class="btn line sm" href="klassik.html">Ochish</a></div>
-    ${ME&&hasSrv?`<div class="sr" style="display:grid;gap:8px"><b>Kirish usullari</b><span class="mute" id="sMeth">…</span><div class="row" style="flex-wrap:wrap">${pkOK()?`<button class="btn line sm" id="sPk">Face ID qo'shish</button>`:''}${cfg.googleClientId?`<button class="btn line sm" id="sG">Google'ni ulash</button>`:''}<button class="btn line sm" id="sPw">Parolni o'zgartirish</button></div></div>`:''}
+    ${ME&&hasSrv?`<div class="sr" style="display:grid;gap:8px"><b>Kirish usullari</b><span class="mute" id="sMeth">…</span><div class="row" style="flex-wrap:wrap">${pkOK()?`<button class="btn line sm" id="sPk">Face ID qo'shish</button>`:''}${cfg.googleClientId?`<button class="btn line sm" id="sG">Google'ni ulash</button>`:''}<button class="btn line sm" id="sPw">Parolni o'zgartirish</button></div></div><div class="sr" style="display:grid;gap:4px"><b>✈️ Telegram bildirishnomalari</b><div id="tgBox"><span class="mute">…</span></div></div>`:''}
     ${ME?`<div class="sr"><span>${esc(ME.username)}</span><button class="btn red sm" id="sOut">${t('logout')}</button></div>`:''}<p class="mute" style="font-size:11px;margin:10px 0 0">Avatar ikonkalari: <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (Lorc, Delapouite, Skoll), CC BY 3.0.</p>`;
   $('#sLang').value=SET.lang;$('#sLang').onchange=e=>{SET.lang=e.target.value;saveSet();applyI18n();renderTop();loadSettings()};
   $$('[data-th]').forEach(b=>b.onclick=()=>{SET.light=b.dataset.th==='1';saveSet();applyTheme();loadSettings()});
@@ -665,6 +665,7 @@ function loadSettings(){
     $('#sCountry').onchange=async e=>{try{Object.assign(ME,await rpc('update_profile',{p_country:e.target.value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
     $('#sSave').onclick=async()=>{try{Object.assign(ME,await rpc('update_profile',{p_bio:$('#sBio').value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
     if($('#sPw'))$('#sPw').onclick=()=>pwModal(false);
+    tgBox();
     if($('#sMeth'))authApi('/methods').then(m=>{const e=$('#sMeth');if(e)e.textContent=[m.password?'Parol':'',m.passkeys?`Face ID (${m.passkeys})`:'',...m.google.map(g=>'Google: '+g)].filter(Boolean).join(' · ')}).catch(()=>{});
     if($('#sPk'))$('#sPk').onclick=addPasskey;if($('#sG'))$('#sG').onclick=linkGoogle;
     $('#sOut').onclick=async()=>{await sb.auth.signOut();ME=null;MYITEMS=new Set();renderTop();go('#/')};
@@ -1145,6 +1146,17 @@ function openPuzzle(id){
   const pz=findPz(id);if(!pz){status('Masala topilmadi','');return}
   GS=newGS('puzzle');GS.pz=pz;GS.start=pz.fen;GS.chess=new Chess(pz.fen);GS.me=GS.chess.turn();GS.step=0;GS.pzOk=false;GS.fails=0;setupBoard();render();
 }
+/* ---------- telegram ---------- */
+async function tgBox(){
+  const e=$('#tgBox');if(!e||!ME)return;let st;try{st=await rpc('tg_status')}catch(x){e.innerHTML='';return}
+  if(!st.bot){e.innerHTML='<p class="mute" style="margin:0">Telegram bot hali sozlanmagan.</p>';return}
+  e.innerHTML=st.linked?`<div class="row" style="justify-content:space-between;gap:8px"><span>✅ Ulangan: <a href="https://t.me/${esc(st.bot)}" target="_blank" rel="noopener">@${esc(st.bot)}</a></span><button class="sw${st.enabled?' on':''}" id="tgOn" aria-label="Bildirishnomalar"></button></div><button class="btn line sm" id="tgOff" style="margin-top:8px">Uzish</button>`
+    :`<p class="mute" style="margin:0 0 8px">Yangi xabar, do'stlik so'rovi, o'yiningizga kimdir qo'shilganda va turnir boshlanishidan oldin Telegramga xabar keladi.</p><button class="btn gold sm" id="tgLink">Telegramni ulash</button>`;
+  const l=$('#tgLink');if(l)l.onclick=async()=>{const w=window.open('','_blank');try{const c=await rpc('tg_link_code');const u=`https://t.me/${st.bot}?start=${c}`;if(w)w.location=u;else location.href=u;toast('Telegramda "Start" ni bosing');let n=0;const T=setInterval(async()=>{n++;const s2=await rpc('tg_status').catch(()=>null);if((s2&&s2.linked)||n>40){clearInterval(T);tgBox()}},3000)}catch(x){if(w)w.close();toast(errMsg(x))}};
+  const o=$('#tgOn');if(o)o.onclick=()=>{const v=!o.classList.contains('on');o.classList.toggle('on',v);rpc('tg_set',{p_on:v}).catch(x=>toast(errMsg(x)))};
+  const f=$('#tgOff');if(f)f.onclick=async()=>{await rpc('tg_unlink').catch(()=>{});tgBox()};
+}
+
 /* ---------- klublar ---------- */
 let MYCLUB=null;
 async function myClub(){if(!ME)return MYCLUB=null;const {data}=await sb.from('club_members').select('cid,role').eq('uid',ME.id).maybeSingle();return MYCLUB=data||null}
