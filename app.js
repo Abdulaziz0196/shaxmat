@@ -154,7 +154,7 @@ addEventListener('hashchange',route);
 let authTab='in';
 function showAuth(redirect,tab){if(redirect)pending=redirect;show('auth');setAuthTab(tab||authTab)}
 function needLogin(){if(!hasSrv){toast('Server ulanmagan');go('#/');return true}if(!ME){pending=location.hash||'#/';showAuth(pending);toast("Avval kiring yoki ro'yxatdan o'ting");return true}return false}
-function setAuthTab(x){authTab=x;$$('#v-auth .seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===x));$('#aBtn').textContent=t(x==='in'?'login':'register');$('#aPass').autocomplete=x==='in'?'current-password':'new-password';$('#aCountryL').hidden=x!=='up';$('#aNote').textContent=x==='up'?"Foydalanuvchi nomi 3-20 ta lotin harfi, raqam yoki _. Parolni unutsangiz tiklab bo'lmaydi, eslab qoling.":'';$('#aErr').textContent='';updSoc()}
+function setAuthTab(x){authTab=x;$$('#v-auth .seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===x));$('#aBtn').textContent=t(x==='in'?'login':'register');$('#aPass').autocomplete=x==='in'?'current-password':'new-password';$('#aCountryL').hidden=x!=='up';$('#aNote').textContent=x==='up'?"Foydalanuvchi nomi 3-20 ta lotin harfi, raqam yoki _. Parolni unutsangiz, admin yangi parol berishi mumkin.":'';$('#aErr').textContent='';updSoc()}
 $$('#v-auth .seg button').forEach(b=>b.onclick=()=>setAuthTab(b.dataset.t));
 $('#aCountry').innerHTML=COUNTRIES.map(c=>`<option value="${c[0]}">${flag(c[0])} ${esc(c[1])}</option>`).join('');
 $('#authForm').onsubmit=async e=>{
@@ -573,7 +573,7 @@ function loadSettings(){
     <div class="sr"><span>${t('install')}</span><button class="btn line sm" id="sInst">${t('install')}</button></div>
     <div class="sr" style="display:grid"><b>${t('privacy')}</b><span class="mute">${t('privacyTxt')}</span></div>
     <div class="sr"><span>Klassik versiya (Claude bilan, akam bilan)</span><a class="btn line sm" href="klassik.html">Ochish</a></div>
-    ${ME&&hasSrv?`<div class="sr" style="display:grid;gap:8px"><b>Kirish usullari</b><span class="mute" id="sMeth">…</span><div class="row" style="flex-wrap:wrap">${pkOK()?`<button class="btn line sm" id="sPk">Face ID qo'shish</button>`:''}${cfg.googleClientId?`<button class="btn line sm" id="sG">Google'ni ulash</button>`:''}</div></div>`:''}
+    ${ME&&hasSrv?`<div class="sr" style="display:grid;gap:8px"><b>Kirish usullari</b><span class="mute" id="sMeth">…</span><div class="row" style="flex-wrap:wrap">${pkOK()?`<button class="btn line sm" id="sPk">Face ID qo'shish</button>`:''}${cfg.googleClientId?`<button class="btn line sm" id="sG">Google'ni ulash</button>`:''}<button class="btn line sm" id="sPw">Parolni o'zgartirish</button></div></div>`:''}
     ${ME?`<div class="sr"><span>${esc(ME.username)}</span><button class="btn red sm" id="sOut">${t('logout')}</button></div>`:''}`;
   $('#sLang').value=SET.lang;$('#sLang').onchange=e=>{SET.lang=e.target.value;saveSet();applyI18n();renderTop();loadSettings()};
   $$('[data-th]').forEach(b=>b.onclick=()=>{SET.light=b.dataset.th==='1';saveSet();applyTheme();loadSettings()});
@@ -584,6 +584,7 @@ function loadSettings(){
     $('#sBoard').onchange=async e=>{try{Object.assign(ME,await rpc('update_profile',{p_board:e.target.value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
     $('#sCountry').onchange=async e=>{try{Object.assign(ME,await rpc('update_profile',{p_country:e.target.value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
     $('#sSave').onclick=async()=>{try{Object.assign(ME,await rpc('update_profile',{p_bio:$('#sBio').value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
+    if($('#sPw'))$('#sPw').onclick=()=>pwModal(false);
     if($('#sMeth'))authApi('/methods').then(m=>{const e=$('#sMeth');if(e)e.textContent=[m.password?'Parol':'',m.passkeys?`Face ID (${m.passkeys})`:'',...m.google.map(g=>'Google: '+g)].filter(Boolean).join(' · ')}).catch(()=>{});
     if($('#sPk'))$('#sPk').onclick=addPasskey;if($('#sG'))$('#sG').onclick=linkGoogle;
     $('#sOut').onclick=async()=>{await sb.auth.signOut();ME=null;MYITEMS=new Set();renderTop();go('#/')};
@@ -1031,6 +1032,10 @@ function renderAna(){
 /* ---------- admin panel ---------- */
 let admTab='dash';
 $$('#admTabs button').forEach(b=>b.onclick=()=>{admTab=b.dataset.a;loadAdmin(admTab)});
+function pwModal(uid,uname){const adm=!!uid;
+  modal(`<h3>${adm?'Parolni yangilash: '+esc(uname):"Parolni o'zgartirish"}</h3><div class="stack">${adm?'<p class="mute">Yangi parolni o\'yinchiga ayting. U barcha qurilmalardan chiqariladi.</p>':'<input id="pwOld" type="password" autocomplete="current-password" placeholder="Eski parol (bo\'lmasa bo\'sh qoldiring)">'}<input id="pwNew" type="text" autocomplete="new-password" placeholder="Yangi parol (kamida 6 belgi)"><span class="mute" id="pwErr" style="color:var(--bad)"></span><button class="btn gold" id="pwOk">Saqlash</button><button class="btn line" data-close>Bekor qilish</button></div>`,b=>{
+    b.querySelector('#pwOk').onclick=async()=>{const pw=b.querySelector('#pwNew').value;if(pw.length<6){b.querySelector('#pwErr').textContent='Parol kamida 6 belgi';return}
+      try{await authApi(adm?'/admin/password':'/password',adm?{user_id:uid,password:pw}:{old:b.querySelector('#pwOld').value,password:pw});$('#modal').hidden=true;toast(adm?'Parol yangilandi: '+pw:'Parol saqlandi');if(!adm)loadSettings()}catch(e){b.querySelector('#pwErr').textContent=e.message}}})}
 async function admDo(fn,args,msg){try{const r=await rpc(fn,args);toast(msg||'Bajarildi');return r}catch(e){toast(errMsg(e));throw e}}
 function bars(data,key,cls){const mx=Math.max(1,...data.map(d=>d[key]));return`<div class="bars ${cls||''}">${data.map(d=>`<div title="${d.d}: ${d[key]}"><span>${d[key]||''}</span><i style="height:${Math.round(d[key]/mx*100)}%"></i><span>${d.d.slice(3)}</span></div>`).join('')}</div>`}
 async function loadAdmin(tab){
@@ -1059,11 +1064,12 @@ async function admUsers(B){
       <button class="btn ${p.banned?'line':'red'} sm" data-ban="${p.id}" data-v="${!p.banned}">${p.banned?'Blokdan chiqarish':'Bloklash'}</button>
       <button class="btn line sm" data-vip="${p.id}" data-v="${!p.vip}">${p.vip?'VIPni olish':'VIP berish'}</button>
       <button class="btn line sm" data-adm="${p.id}" data-v="${!p.is_admin}">${p.is_admin?'Adminlikni olish':'Admin qilish'}</button>
-      <a class="btn line sm" href="#/chat/${encodeURIComponent(p.username)}">Xabar</a></div></div>`).join('')||'<p class="mute">Topilmadi.</p>';
+      <button class="btn line sm" data-pw="${p.id}" data-n="${esc(p.username)}">Parolni yangilash</button><a class="btn line sm" href="#/chat/${encodeURIComponent(p.username)}">Xabar</a></div></div>`).join('')||'<p class="mute">Topilmadi.</p>';
     const A=(sel,fn)=>$$('#auL '+sel).forEach(b=>b.onclick=fn(b));
     A('[data-sr]',b=>()=>admDo('admin_set_rating',{p_uid:b.dataset.sr,p_rating:+$(`[data-r="${b.dataset.sr}"]`).value}).then(run,()=>{}));
     A('[data-gc]',b=>()=>admDo('admin_grant_coins',{p_uid:b.dataset.gc,p_amount:+$(`[data-c="${b.dataset.gc}"]`).value},'Tanga berildi').then(run,()=>{}));
     A('[data-ban]',b=>()=>{const v=b.dataset.v==='true';const f=()=>admDo('admin_set_banned',{p_uid:b.dataset.ban,p_banned:v}).then(run,()=>{});v?confirmBox('Bloklash',"Foydalanuvchi o'ynay olmaydi, faol o'yinlari bekor qilinadi.",'Bloklash',f):f()});
+    A('[data-pw]',b=>()=>pwModal(b.dataset.pw,b.dataset.n));
     A('[data-vip]',b=>()=>admDo('admin_set_vip',{p_uid:b.dataset.vip,p_vip:b.dataset.v==='true'}).then(run,()=>{}));
     A('[data-adm]',b=>()=>{const v=b.dataset.v==='true';const f=()=>admDo('admin_set_admin',{p_uid:b.dataset.adm,p_admin:v}).then(run,()=>{});v?confirmBox('Admin qilish',"Bu foydalanuvchi ham admin panelga to'liq kira oladi.",'Admin qilish',f):f()});
   };

@@ -84,6 +84,17 @@ async function google(b,claims){
 async function methods(_,claims){if(!claims||!claims.sub)throw[401,'Avval kiring'];
   const [a,b,c]=await Promise.all([db.query('select count(*)::int n from auth.passkeys where user_id=$1',[claims.sub]),db.query("select email from auth.identities where provider='google' and user_id=$1",[claims.sub]),db.query('select password_hash from auth.users where id=$1',[claims.sub])]);
   return{password:String((c.rows[0]||{}).password_hash||'').startsWith('s1$'),passkeys:a.rows[0].n,google:b.rows.map(r=>r.email)}}
+// ---- parol: o'zi almashtirish va admin tomonidan yangilash ----
+async function setPassword(b,claims){if(!claims||!claims.sub)throw[401,'Avval kiring'];
+  const pw=String(b.password||'');if(pw.length<6)throw[422,'Parol kamida 6 belgi'];
+  const r=await db.query('select password_hash from auth.users where id=$1',[claims.sub]);if(!r.rowCount)throw[404,'Foydalanuvchi topilmadi'];
+  const h=String(r.rows[0].password_hash||'');if(h.startsWith('s1$')&&!(await check(String(b.old||''),h)))throw[400,"Eski parol noto'g'ri"];
+  await db.query('update auth.users set password_hash=$2 where id=$1',[claims.sub,await hash(pw)]);return{ok:true}}
+async function adminPassword(b,claims){if(!claims||!claims.sub)throw[401,'Avval kiring'];
+  const a=await db.query('select 1 from public.profiles where id=$1 and is_admin and not banned',[claims.sub]);if(!a.rowCount)throw[403,'Faqat admin uchun'];
+  const pw=String(b.password||'');if(pw.length<6)throw[422,'Parol kamida 6 belgi'];
+  const r=await db.query('update auth.users set password_hash=$2 where id=$1::uuid returning id',[String(b.user_id||''),await hash(pw)]).catch(()=>({rowCount:0}));if(!r.rowCount)throw[404,'Foydalanuvchi topilmadi'];
+  await db.query('delete from auth.refresh_tokens where user_id=$1',[r.rows[0].id]);return{ok:true}}
 http.createServer(async(req,res)=>{
   const u=new URL(req.url,'http://x');const p=u.pathname.replace(/^\/auth\/v1/,'');
   try{
@@ -111,7 +122,7 @@ http.createServer(async(req,res)=>{
         return send(res,200,await session(x.rows[0]))}
       return err(res,400,'Unsupported grant type','validation_failed')}
     const claims=verify((req.headers.authorization||'').replace(/^Bearer /,''));
-    const ext={'/passkey/options':passkeyOptions,'/passkey/verify':passkeyVerify,'/google':google,'/methods':methods}[p];
+    const ext={'/passkey/options':passkeyOptions,'/passkey/verify':passkeyVerify,'/google':google,'/methods':methods,'/password':setPassword,'/admin/password':adminPassword}[p];
     if(ext&&(req.method==='POST'||p==='/methods')){
       if(limited(req))return err(res,429,"Juda ko'p urinish, bir daqiqadan keyin qayta urinib ko'ring",'over_request_rate_limit');
       try{return send(res,200,await ext(req.method==='POST'?await body(req):{},claims))}
