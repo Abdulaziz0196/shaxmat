@@ -5,7 +5,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const cfg=window.SHX_CONFIG||{};
 const hasSrv=!!(cfg.url&&cfg.anonKey&&window.supabase);
 const sb=hasSrv?supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
-const SF_URL=window.SHX_SF_URL||'https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js';
+const SF_URL=window.SHX_SF_URL||new URL('vendor/stockfish.js',location.href).href;
 const PZ=window.SHX_PUZZLES||[];
 const TCS=[{n:'Vaqtsiz'},{n:'3 + 2',m:3,i:2},{n:'5 + 3',m:5,i:3},{n:'10 + 0',m:10,i:0},{n:'15 + 10',m:15,i:10}];
 const TCK=['Vaqtsiz','Blits','Blits','Tezkor','Tezkor'];

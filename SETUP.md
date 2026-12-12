@@ -30,3 +30,13 @@ Keyinroq boshqa odamni admin qilish uchun Admin panelidagi "Admin qilish" tugmas
 - Bepul Supabase loyihasi 1 hafta hech kim kirmasa "pauza"ga tushadi, Dashboard'dan bir tugma bilan qayta yoqiladi.
 - O'yin natijalari (mat, durang) ikkala o'yinchining brauzeri tomonidan tekshiriladi. Shubhali o'yinlar avtomatik "shikoyat"ga tushadi, admin "Bekor qilish" tugmasi bilan reytingni qaytaradi.
 - Maslahatchi (dvigatel tavsiyalari) faqat admin uchun, faqat mashq, do'stona va tugagan o'yinlarni ko'rishda ishlaydi. Reytingli o'yinlarda hamma uchun o'chiq.
+
+## O'z VPS'ingizga o'rnatish (Supabase'siz)
+
+Ubuntu VPS'da (Docker bo'lmasa o'zi o'rnatadi) bitta buyruq:
+
+```
+git clone https://github.com/Abdulaziz0196/shaxmat.git /opt/globalchess 2>/dev/null; sudo bash /opt/globalchess/server/install.sh chess.sizningdomen.uz
+```
+
+Skript baza (PostgreSQL), API (PostgREST), kirish serveri va HTTPS (Caddy)ni Docker'da ishga tushiradi, maxfiy kalitlarni o'zi yaratadi. 80-portda nginx bo'lsa unga tegmaydi, 443 band bo'lsa sayt 8443-portda ochiladi. Barcha kutubxona va shriftlar saytning o'zida, chet el CDN'lariga murojaat yo'q. Yangilash uchun shu buyruqni qayta ishga tushiring.

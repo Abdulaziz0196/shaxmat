@@ -1,0 +1,28 @@
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	@hidden path /server/* /supabase/* /.git/* /.github/* /*.md
+	handle @hidden {
+		respond 404
+	}
+	handle /rest/v1/* {
+		uri strip_prefix /rest/v1
+		reverse_proxy rest:3000
+	}
+	handle /auth/v1/* {
+		reverse_proxy auth:9999
+	}
+	handle /config.js {
+		header Cache-Control "no-cache"
+		root * /config
+		file_server
+	}
+	handle {
+		root * /site
+		header /sw.js Cache-Control "no-cache"
+		file_server
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}
