@@ -653,7 +653,7 @@ function loadSettings(){
     <div class="sr" style="display:grid"><span>${t('bio')}</span><textarea id="sBio" maxlength="160">${esc(ME.bio||'')}</textarea><button class="btn gold sm" id="sSave" style="justify-self:start">${t('save')}</button></div>`:''}
     <div class="sr"><span>${t('install')}</span><button class="btn line sm" id="sInst">${t('install')}</button></div>
     <div class="sr" style="display:grid"><b>${t('privacy')}</b><span class="mute">${t('privacyTxt')}</span></div>
-    <div class="sr"><span>Klassik versiya (Claude bilan, akam bilan)</span><a class="btn line sm" href="klassik.html">Ochish</a></div>
+    ${ME&&ME.is_admin?'<div class="sr"><span>Klassik versiya (Claude bilan, akam bilan)</span><a class="btn line sm" href="klassik.html">Ochish</a></div>':''}
     ${ME&&hasSrv?`<div class="sr" style="display:grid;gap:8px"><b>Kirish usullari</b><span class="mute" id="sMeth">…</span><div class="row" style="flex-wrap:wrap">${pkOK()?`<button class="btn line sm" id="sPk">Face ID qo'shish</button>`:''}${cfg.googleClientId?`<button class="btn line sm" id="sG">Google'ni ulash</button>`:''}<button class="btn line sm" id="sPw">Parolni o'zgartirish</button></div></div><div class="sr" style="display:grid;gap:4px"><b>✈️ Telegram bildirishnomalari</b><div id="tgBox"><span class="mute">…</span></div></div><div class="sr" style="display:grid;gap:4px"><b>📱 Telefon bildirishnomalari</b><div id="pushBox"><span class="mute">…</span></div></div>`:''}
     ${ME?`<div class="sr"><span>${esc(ME.username)}</span><button class="btn red sm" id="sOut">${t('logout')}</button></div>`:''}<p class="mute" style="font-size:11px;margin:10px 0 0">Avatar ikonkalari: <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (Lorc, Delapouite, Skoll), CC BY 3.0.</p>`;
   $('#sLang').value=SET.lang;$('#sLang').onchange=e=>{SET.lang=e.target.value;saveSet();applyI18n();renderTop();loadSettings()};
@@ -1253,11 +1253,11 @@ async function openCk(id){
     mk('⇅<span>Aylantirish</span>',()=>{st.flipX=!st.flipX;draw()});mk('🎨<span>Doska</span>',()=>CK.lookPicker(modal,draw));
   };
   const apply=g=>{if(!g||CKG!==st)return;const prevN=st.g?st.g.moves.length:-1;const prevS=st.g&&st.g.status;
-    g.lastSq=st.g&&st.g.lastSq;if(g.moves.length!==prevN){st.prefix=null;if(prevN>=0&&g.moves.length>prevN){const mv=g.moves[g.moves.length-1];beep(mv.includes(':')?'cap':'move');const sq=mv.split(/[-:]/).map(x=>(8-+x[1])*8+'abcdefgh'.indexOf(x[0]));g.lastSq=[sq[0],sq[sq.length-1]]}}
+    let anim=null;g.lastSq=st.g&&st.g.lastSq;if(g.moves.length!==prevN){st.prefix=null;if(prevN>=0&&g.moves.length>prevN){const mv=g.moves[g.moves.length-1];beep(mv.includes(':')?'cap':'move');const sq=mv.split(/[-:]/).map(x=>(8-+x[1])*8+'abcdefgh'.indexOf(x[0]));g.lastSq=[sq[0],sq[sq.length-1]];if(g.moves.length===prevN+1)anim={path:sq,prev:st.g.board}}}
     st.g=g;const ids=[g.white,g.black].filter(x=>x&&!st.names[x]);
     if(prevS&&prevS!==g.status&&g.status==='finished')beep(mySide()&&((g.result==='1-0')===(mySide()===1))&&g.result!=='1/2-1/2'?'ok':'bad');
     if(ids.length||(prevS!==g.status)){names([g.white,g.black]).then(n=>{Object.assign(st.names,n)});sb.from('profiles').select('id,ck_rating').in('id',[g.white,g.black].filter(Boolean)).then(({data})=>{(data||[]).forEach(x=>st.cr[x.id]=x.ck_rating);draw()})}
-    draw()};
+    draw();if(anim)window.SHX_CHECKERS.animMove($('#ckGB'),anim.path,anim.prev)};
   const act=async(path,body)=>{if(needLogin())return;try{apply(await authApi(path,{id,...(body||{})}))}catch(e){toast(errMsg(e));load()}};
   const load=async()=>{const {data}=await sb.from('ck_games').select('*').eq('id',id).maybeSingle();if(CKG!==st)return;if(!data){$('#ckGS').textContent="O'yin topilmadi";return}apply(data)};
   $('#ckGB').onclick=e=>{const q=e.target.closest('[data-q]');const g=st.g;const my=mySide();if(!q||!g||st.busy||g.status!=='active'||g.turn!==my)return;const sq=+q.dataset.q;const ms=T.moves(g.board,my);

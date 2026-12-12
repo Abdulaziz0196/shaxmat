@@ -51,6 +51,17 @@ function best(b,s,lvl){const ms=moves(b,s);if(!ms.length)return null;if(ms.lengt
 const nm=sq=>'abcdefgh'[sq&7]+(8-(sq>>3));
 const mtxt=m=>m.path.map(nm).join(m.caps.length?':':'-');
 
+const CROWN='<svg class="ckc" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 8.5l4.6 3.6L12 4l4.9 8.1 4.6-3.6-2 10.5H4.5z"/><rect x="4.5" y="19.6" width="15" height="2.4" rx="1"/></svg>';
+// yurishni silliq ko'rsatish: dona yo'l bo'ylab sirpanadi, urilganlar so'nadi
+function animMove(el,path,prev){try{if(!el||!path||path.length<2)return;const cell=sq=>el.querySelector(`[data-q="${sq}"]`);
+  const dest=cell(path[path.length-1]);const pc=dest&&dest.querySelector('.ckp');if(!pc||!pc.animate)return;const r0=dest.getBoundingClientRect();
+  const kf=path.map((sq,i)=>{const r=cell(sq).getBoundingClientRect();const lift=i===0||i===path.length-1?1:1.14;return{transform:`translate(${r.left-r0.left}px,${r.top-r0.top}px) scale(${i===0?1.08:lift})`,zIndex:5}});
+  kf[kf.length-1]={transform:'translate(0,0) scale(1)',zIndex:5};const dur=170*(path.length-1)+140;
+  pc.style.zIndex=5;pc.animate(kf,{duration:dur,easing:'cubic-bezier(.4,.1,.2,1)'}).onfinish=()=>{pc.style.zIndex='';pc.animate([{transform:'scale(1)'},{transform:'scale(1.07,.93)'},{transform:'scale(1)'}],{duration:180})};
+  if(prev){let i=0;for(let sq=0;sq<64;sq++){if(!prev[sq]||sq===path[0])continue;const c=cell(sq);if(!c||c.querySelector('.ckp'))continue;const step=++i;
+    const g=document.createElement('span');g.className=`ckp ${prev[sq]>0?'w':'b'}${isK(prev[sq])?' k':''} gone`;g.innerHTML=isK(prev[sq])?CROWN:'';c.appendChild(g);
+    const a=g.animate([{opacity:1,transform:'scale(1)'},{opacity:1,transform:'scale(1.15)',filter:'brightness(1.6)'},{opacity:0,transform:'scale(.3) rotate(25deg)'}],{duration:380,delay:170*step,easing:'ease-in',fill:'both'});a.onfinish=()=>g.remove()}}
+}catch(e){}}
 const THEMES=[['wood',"Yog'och"],['green','Yashil'],['blue',"Ko'k"],['marble','Marmar'],['night','Tun'],['gold','Oltin']];
 const PIECES=[['classic','Oq-qora'],['red','Qizil-qora'],['amber','Sariq-jigarrang']];
 const getLook=()=>{let t='wood',p='classic';try{t=localStorage.getItem('shx-ckTheme')||t;p=localStorage.getItem('shx-ckPiece')||p}catch(e){}return{t,p}};
@@ -59,7 +70,7 @@ function boardCls(){const l=getLook();return`ckb ckt-${l.t} ckp-${l.p}`}
 function boardHtml(b,o){o=o||{};const hot=o.hot||new Set(),pth=o.pth||[],last=o.last||[],must=o.must||new Set();let h='';
   for(let i=0;i<64;i++){const sq=o.flip?63-i:i,r=sq>>3,c=sq&7,dark=(r+c)%2===1,p=b[sq];
     const cls=['cq',dark?'d':'l',hot.has(sq)?'hot':'',pth.includes(sq)?'pth':'',last.includes(sq)?'lst':'',must.has(sq)?'must':''].join(' ');
-    h+=`<div class="${cls}" data-q="${sq}">${p?`<span class="ckp ${p>0?'w':'b'}${isK(p)?' k':''}${o.sel===sq?' sel':''}">${isK(p)?'♛':''}</span>`:''}${(o.flip?(c===7):(c===0))?`<i class="cr">${8-r}</i>`:''}${(o.flip?(r===0):(r===7))?`<i class="cf">${'abcdefgh'[c]}</i>`:''}</div>`}
+    h+=`<div class="${cls}" data-q="${sq}">${p?`<span class="ckp ${p>0?'w':'b'}${isK(p)?' k':''}${o.sel===sq?' sel':''}">${isK(p)?CROWN:''}</span>`:''}${(o.flip?(c===7):(c===0))?`<i class="cr">${8-r}</i>`:''}${(o.flip?(r===0):(r===7))?`<i class="cf">${'abcdefgh'[c]}</i>`:''}</div>`}
   return h}
 function lookPicker(modal,onChange){const l=getLook();
   const mini=(t,p)=>`<div class="ckb ckt-${t} ckp-${p} ckmini">${[1,0,1,0,0,1,0,1,1,0,1,0,0,1,0,1].map((d,i)=>`<div class="cq ${d?'d':'l'}">${d&&i<4?'<span class="ckp b"></span>':d&&i>11?'<span class="ckp w"></span>':''}</div>`).join('')}</div>`;
@@ -101,12 +112,12 @@ function mount(root,opt){
   }
   const $$=s=>root.querySelectorAll(s);
   function play(m){st.hist.push({b:st.b,turn:st.turn,log:st.log.slice(),quiet:st.quiet,last:st.last});if(st.hist.length>200)st.hist.shift();
-    const moved=st.b[m.path[0]];st.b=apply(st.b,m);st.log.push(mtxt(m));st.last=[m.path[0],m.path[m.path.length-1]];
+    const moved=st.b[m.path[0]];const prevB=st.b;st.b=apply(st.b,m);st.log.push(mtxt(m));st.last=[m.path[0],m.path[m.path.length-1]];
     st.quiet=(m.caps.length||!isK(moved))?0:st.quiet+1;st.turn=-st.turn;sel=null;prefix=null;
     if(opt.beep)opt.beep(m.caps.length?'cap':'move');
     if(!moves(st.b,st.turn).length){const win=-st.turn;st.over=(win===1?'Oq':'Qora')+' yutdi!';if(opt.onEnd)opt.onEnd(st.mode==='bot'?(win===st.me?'win':'loss'):'two')}
     else if(st.quiet>=30)st.over="Durang (30 yurish davomida urish bo'lmadi)";
-    save();draw();if(!st.over&&!human())setTimeout(botMove,350)}
+    save();draw();animMove($('#ckB'),m.path,prevB);if(!st.over&&!human())setTimeout(botMove,350+170*m.path.length)}
   function botMove(){if(st.over||human())return;busy=true;draw();setTimeout(()=>{const m=best(st.b,st.turn,st.lvl);busy=false;if(m)play(m);else draw()},60)}
   $('#ckB').onclick=e=>{const q=e.target.closest('[data-q]');if(!q||busy||st.over||!human())return;const sq=+q.dataset.q;const ms=legal();
     if(prefix){const nx=prefix.concat(sq);const mm=ms.filter(m=>m.path.slice(0,nx.length).join()===nx.join());
@@ -135,5 +146,5 @@ function mount(root,opt){
     <li>Ko'p yurishli urishda yo'lni katakma-katak bosib ko'rsating.</li></ul><button class="btn gold" data-close>Tushunarli</button>`);
   draw();if(!st.over&&!human())setTimeout(botMove,400);
 }
-window.SHX_CHECKERS={mount,boardHtml,boardCls,lookPicker,_t:{start,moves,apply,best,mtxt,isK,side}};
+window.SHX_CHECKERS={mount,animMove,boardHtml,boardCls,lookPicker,_t:{start,moves,apply,best,mtxt,isK,side}};
 })();
