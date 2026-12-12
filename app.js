@@ -312,6 +312,7 @@ function renderChips(){
   chips($('#ratedChips'),[[true,'Reytingli'],[false,"Do'stona"]],LOBBY.rated,v=>{LOBBY.rated=v;renderChips()});
 }
 function startLobby(){
+  $('#admArrBtn').hidden=!(ME&&ME.is_admin);
   renderChips();renderFil();$('#lobbyNote').textContent=hasSrv?(ME?'':"O'ynash uchun avval kiring yoki ro'yxatdan o'ting."):'Server ulanmagan.';
   if(!hasSrv){$('#openList').innerHTML='';$('#liveList').innerHTML='';return}
   loadLobby();const T=setInterval(loadLobby,4000);onLeave(()=>clearInterval(T));
@@ -350,6 +351,7 @@ $('#lQ').oninput=e=>{LQ=e.target.value.trim();renderLobby();clearTimeout(LPT);LP
 function renderFil(){chips($('#lFil'),[['all','Hammasi'],['r','Reytingli'],['f',"Do'stona"]],LF,v=>{LF=v;renderFil();renderLobby()})}
 async function joinGame(id){if(needLogin())return;try{await rpc('join_game',{p_id:id});go('#/g/'+id)}catch(e){toast(errMsg(e));loadLobby()}}
 $('#quickBtn').onclick=async()=>{if(needLogin())return;const b=$('#quickBtn');b.disabled=true;try{const g=await rpc('quick_match',{p_tc:LOBBY.tc,p_rated:LOBBY.rated});go('#/g/'+g.id)}catch(e){toast(errMsg(e))}finally{b.disabled=false}};
+$('#admArrBtn').onclick=async()=>{if(needLogin()||!ME.is_admin)return;const b=$('#admArrBtn');b.disabled=true;try{const g=await rpc('quick_match',{p_tc:LOBBY.tc,p_rated:false});go('#/g/'+g.id)}catch(e){toast(errMsg(e))}finally{b.disabled=false}};
 $('#friendBtn').onclick=async()=>{if(needLogin())return;const b=$('#friendBtn');b.disabled=true;try{const g=await rpc('create_game',{p_tc:LOBBY.tc,p_rated:LOBBY.rated,p_color:'r'});go('#/g/'+g.id)}catch(e){toast(errMsg(e))}finally{b.disabled=false}};
 
 /* ---------- bot ---------- */
