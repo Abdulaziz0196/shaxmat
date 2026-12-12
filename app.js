@@ -144,7 +144,7 @@ async function route(){
   if(r==='pz'&&arg){show('game');openPuzzle(arg);return}
   if(r==='settings'){show('settings');loadSettings();return}
   if(r==='admin'){if(!ME||!ME.is_admin){toast('Faqat admin uchun');go('#/');return}show('admin');loadAdmin(q||'dash');return}
-  if(r==='g'&&arg){if(!hasSrv){go('#/');return}show('game');openLive(arg);return}
+  if(r==='g'&&arg){if(!hasSrv){go('#/');return}show('game');openLive(arg).then(()=>{if(q==='ana'&&GS&&GS.id===arg&&GS.g&&GS.g.status!=='active'&&GS.g.status!=='waiting')runAnalysis()});return}
   if(r==='login'){showAuth(null,q==='up'?'up':'in');return}
   go('#/');
 }
@@ -865,6 +865,7 @@ function renderCtl(){
       clearTimeout(GS.rs);GS.rs=null;try{const r=await rpc('resign',{p_id:g.id});await applyRow(r)}catch(e){toast(errMsg(e))}},{warn:true});
     if(GS.rs)rb.querySelector('span').textContent='Rostdanmi?';
   }
+  if(g.status==='void'&&g.moves.length)anaBtn();
   if(g.status==='finished'){anaBtn();if(g.tid)mk('trophy','Turnir',()=>go('#/t/'+g.tid));else mk('bolt',t('newGame'),()=>go('#/play'));if(GS.me&&!g.reported)mk('shield',t('report'),async()=>{try{await rpc('report_game',{p_id:g.id});toast('Shikoyat yuborildi');refreshLive()}catch(e){toast(errMsg(e))}})}
   flip();
 }
@@ -1072,7 +1073,7 @@ async function admGames(B){
   const [rep,rec]=await Promise.all([sb.from('games').select(sel).eq('reported',true).order('updated_at',{ascending:false}).limit(30),sb.from('games').select(sel).in('status',['finished','void','active']).order('updated_at',{ascending:false}).limit(40)]);
   const all=[...(rep.data||[]),...(rec.data||[])];const nm=await names(all.flatMap(g=>[g.white,g.black]));
   const row=g=>`<div class="li"><div class="grow"><b>${esc((nm[g.white]||{}).username||'?')}</b> – <b>${esc((nm[g.black]||{}).username||'?')}</b> <span class="tag${g.status==='active'?' live':''}">${esc(g.status==='active'?'davom etmoqda':g.result||g.status)}</span>${g.tid?' <span class="tag gold">turnir</span>':''}<small>${esc(REASON[g.reason]||'')} · ${g.rated?'reytingli':"do'stona"} · ${esc(TCS[g.tc].n)} · ${g.moves.length} yurish · ${ago(g.updated_at)}</small></div>
-    <div class="row"><a class="btn line sm" href="#/g/${g.id}">Ko'rish</a>${g.status==='finished'?`<button class="btn red sm" data-vg="${g.id}">Bekor qilish</button>`:''}${g.reported?`<button class="btn line sm" data-dg="${g.id}">Shikoyatni yopish</button>`:''}</div></div>`;
+    <div class="row"><a class="btn line sm" href="#/g/${g.id}">Ko'rish</a>${g.status!=='active'&&g.moves.length?`<a class="btn gold sm" href="#/g/${g.id}?ana">Tahlil</a>`:''}${g.status==='finished'?`<button class="btn red sm" data-vg="${g.id}">Bekor qilish</button>`:''}${g.reported?`<button class="btn line sm" data-dg="${g.id}">Shikoyatni yopish</button>`:''}</div></div>`;
   B.innerHTML=`<h3>Shikoyatlar</h3><div class="card list">${(rep.data||[]).length?rep.data.map(row).join(''):'<p class="mute">Shikoyat yo\'q.</p>'}</div>
     <p class="mute">"Bekor qilish" o'yinni hisobdan chiqaradi va ikkala o'yinchining reytingini qaytaradi.</p>
     <h3 style="margin-top:14px">So'nggi o'yinlar</h3><div class="card list">${(rec.data||[]).map(row).join('')}</div>`;
