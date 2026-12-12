@@ -134,7 +134,7 @@ async function route(){
   if(r==='play'){show('play');startLobby();return}
   if(r==='bot'){show('bot');renderBot();return}
   if(r==='top'){show('top');loadTop();return}
-  if(r==='tours'){show('tours');loadTours();return}
+  if(r==='tours'){if(q==='hall')tourSeg='hall';show('tours');loadTours();return}
   if(r==='t'&&arg){show('tour');loadTour(arg);return}
   if(r==='shop'){if(needLogin())return;show('shop');loadShop();return}
   if(r==='me'){if(needLogin())return;go('#/u/'+encodeURIComponent(ME.username));return}
@@ -316,7 +316,10 @@ async function loadHome(){
   // turnir banneri
   const tb=$('#tourBanner');tb.innerHTML='';
   if(hasSrv){try{const {data}=await sb.from('tournaments').select('*').gt('ends_at',new Date().toISOString()).order('starts_at').limit(1);const x=data&&data[0];
-    if(x){const live=Date.parse(x.starts_at)<=Date.now();tb.innerHTML=`<a class="tb" href="#/t/${x.id}"><div><div class="mute" style="font-weight:700;letter-spacing:.1em;font-size:12px">${live?'<span class="tag live">JONLI</span>':'TEZ ORADA'} · ${esc(TCS[x.tc].n)}</div><div class="tt">${esc(x.name)}</div>${x.prize?`<div class="pz">${esc(x.prize)}</div>`:''}<div class="mute cd" data-cd="${live?x.ends_at:x.starts_at}" data-pre="${live?'Tugashiga: ':'Boshlanishiga: '}"></div></div><svg><use href="#i-trophy"/></svg></a>`;tickCd();}}catch(e){}}
+    if(x){const live=Date.parse(x.starts_at)<=Date.now();tb.innerHTML=`<a class="tb" href="#/t/${x.id}"><div><div class="mute" style="font-weight:700;letter-spacing:.1em;font-size:12px">${live?'<span class="tag live">JONLI</span>':'TEZ ORADA'} · ${esc(TCS[x.tc].n)}</div><div class="tt">${esc(x.name)}</div>${x.prize?`<div class="pz">${esc(x.prize)}</div>`:''}<div class="mute cd" data-cd="${live?x.ends_at:x.starts_at}" data-pre="${live?'Tugashiga: ':'Boshlanishiga: '}"></div></div><div class="tbm" id="tbMeta"></div></div><svg><use href="#i-trophy"/></svg></a>`;tickCd();
+      sb.from('tournament_players').select('score,p:profiles(username)',{count:'exact'}).eq('tid',x.id).order('score',{ascending:false}).limit(3).then(({data:pl,count})=>{const m=$('#tbMeta');if(!m)return;
+        m.innerHTML=`<span>👥 ${count||0} ishtirokchi</span>${live&&pl&&pl.length?pl.map((r,i)=>`<span>${['🥇','🥈','🥉'][i]} ${esc(r.p?r.p.username:'?')} · ${r.score}</span>`).join(''):''}`});}
+    else{const h=await rpc('hall_of_fame');const c=h.tours&&h.tours[0];if(c&&c.top&&c.top[0])tb.innerHTML=`<a class="tb" href="#/tours?hall"><div><div class="mute" style="font-weight:700;letter-spacing:.1em;font-size:12px">SO'NGGI CHEMPION</div><div class="tt">🏆 ${esc(c.top[0].username)}</div><div class="mute">${esc(c.name)} · Shon-sharaf zali →</div></div><svg><use href="#i-trophy"/></svg></a>`}}catch(e){}}
   // tavsiyalar
   const rec=[];const dp=dailyPuzzle();
   if(dp)rec.push(`<a class="ri" href="#/pz/${dp.id}"><span class="ic">${svg('puzzle')}</span><div><b>Kunlik masala</b><small>${esc(dp.title)} · +20 tanga</small></div></a>`);
@@ -410,8 +413,16 @@ const tStat=x=>{const n=Date.now();return n<Date.parse(x.starts_at)?'soon':n<Dat
 function stageTag(x){return x.practice?'<span class="tag">MASHQ</span> ':x.stage==='qual'?'<span class="tag">SARALASH</span> ':x.stage==='final'?'<span class="tag gold">FINAL</span> ':''}
 function prizeStr(){return [1,2,3].map(i=>{const v=$('#tP'+i).value.trim();return v?i+"-o'rin "+v:''}).filter(Boolean).join(', ')}
 function locAdd(v,min){const d=new Date(new Date(v).getTime()+min*60000);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+let tourSeg='list';
+async function loadHall(B){B.innerHTML='<p class="mute">Yuklanmoqda</p>';const h=await rpc('hall_of_fame');const M=['🥇','🥈','🥉'];
+  const pod=(title,ic,arr,unit)=>`<div class="hof"><h3>${ic} ${title}</h3>${arr.length?`<div class="hpod">${[1,0,2].filter(i=>arr[i]).map(i=>`<a class="pd p${i}" href="#/u/${encodeURIComponent(arr[i].username)}">${avHtml(arr[i],i?'':'lg')}<b>${esc(arr[i].username)}</b><small>${arr[i].v} ${unit}</small><span>${M[i]}</span></a>`).join('')}</div>`:'<p class="mute">Hali yo\'q</p>'}</div>`;
+  B.innerHTML=`<div class="hofg">${pod('Eng yuqori reyting','👑',h.rating,'ELO')}${pod('Masala yugurish rekordi','⚡',h.rush,'ta')}${pod('Eng uzun seriya','🔥',h.streak,'kun')}${pod("Eng ko'p masala",'🧩',h.puzzles,'ta')}</div>
+   <h2 class="sec">Turnir g'oliblari</h2>${h.tours.length?h.tours.map(t=>`<a class="tc hoft" href="#/t/${t.id}"><div class="row" style="justify-content:space-between"><b>${stageTag(t)}${esc(t.name)}</b><small class="mute">${new Date(t.ends_at).toLocaleDateString()}</small></div>
+     ${t.prize&&!t.practice?`<small class="mute">🏆 ${esc(t.prize)}</small>`:''}<div class="hw">${(t.top||[]).map((w,i)=>`<span>${M[i]} ${avHtml(w,'sm')} ${esc(w.username)} <small class="mute">${w.score} ochko</small></span>`).join('')}</div></a>`).join(''):'<p class="mute">Hali tugagan turnir yo\'q.</p>'}`}
 async function loadTours(){
+  $$('#tourSeg button').forEach(b=>{b.classList.toggle('on',b.dataset.s===tourSeg);b.onclick=()=>{tourSeg=b.dataset.s;loadTours()}});
   const B=$('#tourList');if(!hasSrv){B.innerHTML='<p class="mute">Server ulanmagan.</p>';return}
+  if(tourSeg==='hall'){try{await loadHall(B)}catch(e){B.innerHTML=`<p class="err">${esc(errMsg(e))}</p>`}return}
   B.innerHTML='<p class="mute">Yuklanmoqda</p>';
   const since=new Date(Date.now()-14*86400000).toISOString();
   const [{data},{data:cnt}]=await Promise.all([sb.from('tournaments').select('*').gt('ends_at',since).order('starts_at',{ascending:false}).limit(40),sb.from('tournament_players').select('tid')]);

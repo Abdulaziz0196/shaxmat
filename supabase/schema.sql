@@ -1281,5 +1281,21 @@ revoke execute on function public.rush_submit(int), public.rush_best() from publ
 grant execute on function public.rush_submit(int), public.rush_best() to authenticated;
 grant execute on function public.rush_top() to anon, authenticated;
 
+-- ============ Shon-sharaf zali ============
+create or replace function public.hall_of_fame() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'tours', coalesce((select json_agg(t order by t.ends_at desc) from (
+        select x.id, x.name, x.ends_at, x.prize, x.stage, x.practice, (
+          select json_agg(w) from (select p.username, p.avatar, p.vip, p.country, tp.score
+            from public.tournament_players tp join public.profiles p on p.id = tp.uid
+            where tp.tid = x.id and tp.games > 0 order by tp.score desc, tp.wins desc, tp.joined_at limit 3) w) as top
+        from public.tournaments x where x.ends_at < now() and x.stage <> 'qual' order by x.ends_at desc limit 30) t where t.top is not null), '[]'::json),
+    'rating', coalesce((select json_agg(r) from (select username, avatar, vip, country, rating as v from public.profiles where not banned and games > 0 order by rating desc limit 3) r), '[]'::json),
+    'streak', coalesce((select json_agg(r) from (select username, avatar, vip, country, best_streak as v from public.profiles where not banned and best_streak > 0 order by best_streak desc limit 3) r), '[]'::json),
+    'puzzles', coalesce((select json_agg(r) from (select username, avatar, vip, country, puzzles as v from public.profiles where not banned and puzzles > 0 order by puzzles desc limit 3) r), '[]'::json),
+    'rush', coalesce((select json_agg(r) from (select p.username, p.avatar, p.vip, p.country, max(s.score) as v from public.rush_scores s join public.profiles p on p.id = s.uid where not p.banned group by p.id order by max(s.score) desc limit 3) r), '[]'::json)) $$;
+grant execute on function public.hall_of_fame() to anon, authenticated;
+
 -- PostgREST yangi funksiyalarni ko'rishi uchun
 notify pgrst, 'reload schema';
