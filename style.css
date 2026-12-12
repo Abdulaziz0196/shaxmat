@@ -284,7 +284,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .pc{font-family:"Noto Sans Symbols 2","Segoe UI Symbol","DejaVu Sans",sans-serif;font-size:10.4cqw;line-height:1;position:relative;z-index:1;pointer-events:none}
 .pw{color:#fffdf7;-webkit-text-stroke:.35cqw #1c1a16;text-shadow:0 .5cqw .6cqw rgba(0,0,0,.4)}
 .pb{color:#1c1a16;-webkit-text-stroke:.2cqw #000;text-shadow:0 .5cqw .6cqw rgba(0,0,0,.35)}
-.ghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-55%) scale(1.15)}
+.dragghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-55%) scale(1.15)}
 #arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 .ov{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:rgba(5,7,10,.6);backdrop-filter:blur(2px)}
 .ovc{background:var(--panel);border:1px solid var(--gold3);border-radius:18px;padding:18px 20px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.5);width:min(320px,86%)}

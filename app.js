@@ -806,7 +806,7 @@ $('#board').addEventListener('pointerdown',e=>{
   if(GS.sel&&GS.sel!==sq&&GS.chess.moves({square:GS.sel,verbose:true}).some(m=>m.to===sq)){tryMove(GS.sel,sq);return}
   if(p&&p.color===GS.me){GS.sel=sq;GS.arrows=[];drawBoard();
     const pc=$('#board').querySelector(`[data-sq="${sq}"] .pc`);
-    if(pc){const gh=pc.cloneNode(true);gh.classList.add('ghost');gh.style.fontSize=getComputedStyle(pc).fontSize;drag={sq,gh,pc,x:e.clientX,y:e.clientY,moved:false};e.preventDefault()}
+    if(pc){const gh=pc.cloneNode(true);gh.classList.add('dragghost');gh.style.fontSize=getComputedStyle(pc).fontSize;drag={sq,gh,pc,x:e.clientX,y:e.clientY,moved:false};e.preventDefault()}
   }else{GS.sel=null;drawBoard()}
 });
 addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;drag.moved=true;document.body.append(drag.gh);drag.pc.style.opacity=.25}drag.gh.style.left=e.clientX+'px';drag.gh.style.top=e.clientY+'px'});
