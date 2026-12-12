@@ -113,7 +113,7 @@ function explain(fen,u,an){
 }
 
 /* ---------- marshrutlar ---------- */
-const VIEWS=['welcome','home','play','bot','top','tours','tour','shop','profile','friends','chat','puzzles','learn','clubs','club','settings','auth','game','admin'];
+const VIEWS=['welcome','home','play','bot','top','tours','tour','shop','profile','friends','chat','puzzles','learn','checkers','clubs','club','settings','auth','game','admin'];
 const TABOF={home:'home',welcome:'home',top:'top',tours:'tours',tour:'tours',shop:'shop',profile:'profile'};
 const TABVIEWS=['home','welcome','top','tours','shop'];
 let curView='';
@@ -145,6 +145,7 @@ async function route(){
   if(r==='puzzles'){show('puzzles');loadPuzzles(q);return}
   if(r==='pz'&&arg){show('game');openPuzzle(arg);return}
   if(r==='rush'){show('game');startRush();return}
+  if(r==='checkers'){show('checkers');if(window.SHX_CHECKERS)window.SHX_CHECKERS.mount($('#ckRoot'),{beep,toast,modal});return}
   if(r==='clubs'){show('clubs');loadClubs();return}
   if(r==='club'&&arg){show('club');loadClub(arg);return}
   if(r==='learn'){if(arg){show('game');openLesson(arg,parts[2]!=null?+parts[2]:null)}else{show('learn');loadLearn()}return}
