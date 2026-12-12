@@ -793,7 +793,7 @@ function updEval(on,noCalc){
 }
 function autoOn(){return SET.autoHint!==false}
 // Admin kuzatuvchi sifatida: jonli o'yinni real vaqtda tahlil qilish (o'zi o'ynayotgan o'yinda emas)
-function canWatch(){const g=GS&&GS.g;return !!(GS&&ME&&ME.is_admin&&GS.kind==='live'&&g&&g.status==='active'&&!GS.me&&g.white!==ME.id&&g.black!==ME.id)}
+function canWatch(){return false;const g=GS&&GS.g;return !!(GS&&ME&&ME.is_admin&&GS.kind==='live'&&g&&g.status==='active'&&!GS.me&&g.white!==ME.id&&g.black!==ME.id)}
 const evOf=(l,turn)=>{const sg=turn==='w'?1:-1;if(l.mate!=null){const m=l.mate*sg;return{pct:m>0?97:3,txt:'M'+Math.abs(l.mate),s:(m>0?'+':'-')+'M'+Math.abs(l.mate)}}const cp=l.cp*sg;return{pct:Math.max(3,Math.min(97,Math.round(50+50*(2/(1+Math.exp(-0.004*cp))-1)))),txt:(Math.abs(cp)/100).toFixed(1),s:(cp>=0?'+':'')+(cp/100).toFixed(2)}};
 function watchAna(){
   const my=GS,ch=pos(),fen=ch.fen();if(my.wFen===fen)return;my.wFen=fen;my.arrows=[];
@@ -1121,7 +1121,7 @@ async function admGames(B){
   const [rep,rec]=await Promise.all([sb.from('games').select(sel).eq('reported',true).order('updated_at',{ascending:false}).limit(30),sb.from('games').select(sel).in('status',['finished','void','active']).order('updated_at',{ascending:false}).limit(40)]);
   const all=[...(rep.data||[]),...(rec.data||[])];const nm=await names(all.flatMap(g=>[g.white,g.black]));
   const row=g=>`<div class="li"><div class="grow"><b>${esc((nm[g.white]||{}).username||'?')}</b> – <b>${esc((nm[g.black]||{}).username||'?')}</b> <span class="tag${g.status==='active'?' live':''}">${esc(g.status==='active'?'davom etmoqda':g.result||g.status)}</span>${g.tid?' <span class="tag gold">turnir</span>':''}<small>${esc(REASON[g.reason]||'')} · ${g.rated?'reytingli':"do'stona"} · ${esc(TCS[g.tc].n)} · ${g.moves.length} yurish · ${ago(g.updated_at)}</small></div>
-    <div class="row"><a class="btn line sm" href="#/g/${g.id}">Ko'rish</a>${g.status==='active'?`<a class="btn gold sm" href="#/g/${g.id}">Jonli tahlil</a>`:''}${g.status!=='active'&&g.moves.length?`<a class="btn gold sm" href="#/g/${g.id}?ana">Tahlil</a>`:''}${g.status==='finished'?`<button class="btn red sm" data-vg="${g.id}">Bekor qilish</button>`:''}${g.reported?`<button class="btn line sm" data-dg="${g.id}">Shikoyatni yopish</button>`:''}</div></div>`;
+    <div class="row"><a class="btn line sm" href="#/g/${g.id}">Ko'rish</a>${g.status!=='active'&&g.moves.length?`<a class="btn gold sm" href="#/g/${g.id}?ana">Tahlil</a>`:''}${g.status==='finished'?`<button class="btn red sm" data-vg="${g.id}">Bekor qilish</button>`:''}${g.reported?`<button class="btn line sm" data-dg="${g.id}">Shikoyatni yopish</button>`:''}</div></div>`;
   B.innerHTML=`<h3>Shikoyatlar</h3><div class="card list">${(rep.data||[]).length?rep.data.map(row).join(''):'<p class="mute">Shikoyat yo\'q.</p>'}</div>
     <p class="mute">"Bekor qilish" o'yinni hisobdan chiqaradi va ikkala o'yinchining reytingini qaytaradi.</p>
     <h3 style="margin-top:14px">So'nggi o'yinlar</h3><div class="card list">${(rec.data||[]).map(row).join('')}</div>`;
