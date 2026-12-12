@@ -875,7 +875,6 @@ begin
   if b = '' then return; end if;
   if char_length(b) > 200 then b := left(b, 200); end if;
   if p_ch = 'p' and not public._is_player(p_gid, u) then raise exception 'Bu chatga faqat o''yinchilar yozadi'; end if;
-  if p_ch = 'w' and g.status = 'active' and public._is_player(p_gid, u) then raise exception 'O''yin davomida tomoshabinlar chatiga yozib bo''lmaydi'; end if;
   if p_ch not in ('p','w') then raise exception 'Noto''g''ri chat'; end if;
   if exists (select 1 from public.game_chat where uid = u and at > now() - interval '1 second') then raise exception 'Sekinroq yozing'; end if;
   insert into public.game_chat (gid, uid, ch, body) values (p_gid, u, p_ch, b);
@@ -904,8 +903,9 @@ language sql stable security definer set search_path = public as $$
 alter table public.game_chat enable row level security;
 alter table public.game_votes enable row level security;
 drop policy if exists gc_read on public.game_chat;
+-- 'p' (o'yinchilar chati) faqat ikki o'yinchiga ko'rinadi; 'w' (tomoshabinlar chati) hammaga
 create policy gc_read on public.game_chat for select using (
-  ch = 'p' or not exists (select 1 from public.games g where g.id = gid and g.status = 'active' and auth.uid() is not null and (g.white = auth.uid() or g.black = auth.uid())));
+  ch = 'w' or (auth.uid() is not null and exists (select 1 from public.games g where g.id = gid and (g.white = auth.uid() or g.black = auth.uid()))));
 revoke all on public.game_chat, public.game_votes from anon, authenticated;
 grant select on public.game_chat to anon, authenticated;
 grant execute on function public.game_say(uuid, text, text), public.game_vote(uuid, text) to authenticated;
@@ -916,6 +916,37 @@ do $$ begin
   begin alter publication supabase_realtime add table public.games; exception when others then null; end;
   begin alter publication supabase_realtime add table public.messages; exception when others then null; end;
 end $$;
+
+-- Ovozli chat (WebRTC) signallari: faqat o'yindagi ikki o'yinchi o'rtasida
+create table if not exists public.game_rtc (
+  id bigserial primary key,
+  gid uuid not null references public.games(id) on delete cascade,
+  from_uid uuid not null references public.profiles(id) on delete cascade,
+  to_uid uuid not null references public.profiles(id) on delete cascade,
+  kind text not null check (kind in ('offer','answer','ice','bye')),
+  data text not null default '' check (char_length(data) <= 20000),
+  at timestamptz not null default now()
+);
+create index if not exists game_rtc_to on public.game_rtc (to_uid, gid, id);
+alter table public.game_rtc enable row level security;
+drop policy if exists rtc_read on public.game_rtc;
+create policy rtc_read on public.game_rtc for select using (to_uid = auth.uid());
+revoke all on public.game_rtc from anon, authenticated;
+grant select on public.game_rtc to authenticated;
+create or replace function public.rtc_send(p_gid uuid, p_kind text, p_data text) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); g public.games; other uuid;
+begin
+  select * into g from public.games where id = p_gid;
+  if g.id is null or g.status <> 'active' then raise exception 'Ovozli chat faqat jonli o''yinda'; end if;
+  if u = g.white then other := g.black; elsif u = g.black then other := g.white; else raise exception 'Ovozli chat faqat o''yinchilar uchun'; end if;
+  if other is null then raise exception 'Raqib yo''q'; end if;
+  if (select count(*) from public.game_rtc where from_uid = u and at > now() - interval '10 seconds') > 60 then raise exception 'Juda ko''p so''rov'; end if;
+  delete from public.game_rtc where at < now() - interval '10 minutes';
+  insert into public.game_rtc (gid, from_uid, to_uid, kind, data) values (p_gid, u, other, p_kind, coalesce(p_data, ''));
+end $$;
+revoke execute on function public.rtc_send(uuid, text, text) from public, anon;
+grant execute on function public.rtc_send(uuid, text, text) to authenticated;
 
 -- Mashq turniri: reytingsiz, sovrinsiz; ishtirokchilarga oldindan aytiladi
 create or replace function public.admin_set_tour_practice(p_tid uuid, p_on boolean) returns void

@@ -84,6 +84,12 @@ async function google(b,claims){
 async function methods(_,claims){if(!claims||!claims.sub)throw[401,'Avval kiring'];
   const [a,b,c]=await Promise.all([db.query('select count(*)::int n from auth.passkeys where user_id=$1',[claims.sub]),db.query("select email from auth.identities where provider='google' and user_id=$1",[claims.sub]),db.query('select password_hash from auth.users where id=$1',[claims.sub])]);
   return{password:String((c.rows[0]||{}).password_hash||'').startsWith('s1$'),passkeys:a.rows[0].n,google:b.rows.map(r=>r.email)}}
+// ---- ovozli chat uchun TURN (coturn) vaqtinchalik paroli ----
+async function turnCreds(_,claims){if(!claims||!claims.sub)throw[401,'Avval kiring'];
+  const sec=String(process.env.TURN_SECRET||''),port=String(process.env.TURN_PORT||'3478');const ice=[{urls:['stun:'+RPID+':'+port]}];
+  if(sec){const username=(Math.floor(Date.now()/1000)+6*3600)+':'+claims.sub;const credential=crypto.createHmac('sha1',sec).update(username).digest('base64');
+    ice.push({urls:['turn:'+RPID+':'+port+'?transport=udp','turn:'+RPID+':'+port+'?transport=tcp'],username,credential})}
+  return{iceServers:sec?ice:[]}}
 // ---- parol: o'zi almashtirish va admin tomonidan yangilash ----
 async function setPassword(b,claims){if(!claims||!claims.sub)throw[401,'Avval kiring'];
   const pw=String(b.password||'');if(pw.length<6)throw[422,'Parol kamida 6 belgi'];
@@ -122,8 +128,8 @@ http.createServer(async(req,res)=>{
         return send(res,200,await session(x.rows[0]))}
       return err(res,400,'Unsupported grant type','validation_failed')}
     const claims=verify((req.headers.authorization||'').replace(/^Bearer /,''));
-    const ext={'/passkey/options':passkeyOptions,'/passkey/verify':passkeyVerify,'/google':google,'/methods':methods,'/password':setPassword,'/admin/password':adminPassword}[p];
-    if(ext&&(req.method==='POST'||p==='/methods')){
+    const ext={'/passkey/options':passkeyOptions,'/passkey/verify':passkeyVerify,'/google':google,'/methods':methods,'/turn':turnCreds,'/password':setPassword,'/admin/password':adminPassword}[p];
+    if(ext&&(req.method==='POST'||p==='/methods'||p==='/turn')){
       if(limited(req))return err(res,429,"Juda ko'p urinish, bir daqiqadan keyin qayta urinib ko'ring",'over_request_rate_limit');
       try{return send(res,200,await ext(req.method==='POST'?await body(req):{},claims))}
       catch(e){if(Array.isArray(e))return err(res,e[0],e[1],'auth_error');console.error(e);return err(res,400,"Tasdiqlab bo'lmadi: "+(e.message||e),'auth_error')}}

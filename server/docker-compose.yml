@@ -38,6 +38,8 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       EXTRA_ORIGINS: ${EXTRA_ORIGINS:-}
+      TURN_SECRET: ${TURN_SECRET:-}
+      TURN_PORT: ${TURN_PORT:-3478}
     volumes:
       - ./auth.mjs:/app/auth.mjs:ro
       - ./package.json:/app/package.json:ro
@@ -53,6 +55,12 @@ services:
       - ..:/site:ro
       - ./config:/config:ro
       - caddydata:/data
+  # ovozli chat uchun TURN server (o'yinchilar bir-birini eshitishi uchun, NAT orqali)
+  turn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host
+    command: ["-n","--listening-port=${TURN_PORT:-3478}","--fingerprint","--use-auth-secret","--static-auth-secret=${TURN_SECRET:-off}","--realm=globalchess","--min-port=49160","--max-port=49200","--no-cli","--no-tls","--no-dtls","--no-multicast-peers","--denied-peer-ip=10.0.0.0-10.255.255.255","--denied-peer-ip=172.16.0.0-172.31.255.255","--denied-peer-ip=192.168.0.0-192.168.255.255","--denied-peer-ip=127.0.0.0-127.255.255.255","--user-quota=4","--total-quota=60","--log-file=stdout"]
 volumes:
   dbdata:
   caddydata:

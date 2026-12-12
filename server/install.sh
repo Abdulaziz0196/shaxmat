@@ -33,6 +33,10 @@ ENV
   chmod 600 .env
 fi
 . ./.env
+# ovozli chat (TURN) uchun maxfiy kalit va bo'sh port
+grep -q '^TURN_SECRET=' .env || echo "TURN_SECRET=$(openssl rand -hex 24)" >> .env
+. ./.env
+TURN_PORT=3478; if ss -lnu 2>/dev/null | grep -q ':3478 ' || ss -lnt 2>/dev/null | grep -q ':3478 '; then docker ps --format '{{.Names}}' | grep -q 'turn' || TURN_PORT=3479; fi
 HDR=$(printf '{"alg":"HS256","typ":"JWT"}' | b64url)
 PAY=$(printf '{"role":"anon","iss":"globalchess","iat":1765500000,"exp":4102444800}' | b64url)
 SIG=$(printf '%s.%s' "$HDR" "$PAY" | openssl dgst -sha256 -hmac "$JWT_SECRET" -binary | b64url)
@@ -51,7 +55,7 @@ if listening 443; then
 fi
 if listening 80; then HTTP_BIND=127.0.0.1:8088; NGINX_PROXY=1; else HTTP_BIND=80; NGINX_PROXY=0; fi
 if [ $HTTPS_PORT = 443 ]; then SITE="$DOMAIN"; URL="https://$DOMAIN"; else SITE="$DOMAIN:$HTTPS_PORT"; URL="https://$DOMAIN:$HTTPS_PORT"; echo "443-port band (masalan VPN), sayt $HTTPS_PORT-portda ochiladi."; fi
-printf 'SITE_ADDRESS=%s\nHTTP_BIND=%s\nHTTPS_BIND=%s\nHTTPS_PORT=%s\n' "$SITE" "$HTTP_BIND" "$HTTPS_PORT" "$HTTPS_PORT" > .env.web
+printf 'SITE_ADDRESS=%s\nHTTP_BIND=%s\nHTTPS_BIND=%s\nHTTPS_PORT=%s\nTURN_PORT=%s\n' "$SITE" "$HTTP_BIND" "$HTTPS_PORT" "$HTTPS_PORT" "$TURN_PORT" > .env.web
 cat .env .env.web > .env.all
 ROUTER=0; [ -f /etc/nginx/stream.d/globalchess.conf ] && ROUTER=1 && URL="https://$DOMAIN"
 if [ $NGINX_PROXY = 1 ] && [ $ROUTER = 0 ]; then
@@ -73,7 +77,7 @@ NG
     echo "!! 80-portni boshqa dastur egallagan, sertifikat olish uchun $DOMAIN ni 127.0.0.1:8088 ga yo'naltiring."
   fi
 fi
-if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow $HTTPS_PORT/tcp; ufw allow 80/tcp; fi
+if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow $HTTPS_PORT/tcp; ufw allow 80/tcp; ufw allow $TURN_PORT; ufw allow 49160:49200/udp; fi
 
 say "5/6 Ishga tushirish"
 docker compose --env-file .env.all up -d
