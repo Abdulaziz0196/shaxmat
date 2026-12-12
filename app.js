@@ -358,6 +358,8 @@ async function loadTop(){
 
 /* ---------- turnirlar ---------- */
 const tStat=x=>{const n=Date.now();return n<Date.parse(x.starts_at)?'soon':n<Date.parse(x.ends_at)?'live':'done'};
+function stageTag(x){return x.stage==='qual'?'<span class="tag">SARALASH</span> ':x.stage==='final'?'<span class="tag gold">FINAL</span> ':''}
+function locAdd(v,min){const d=new Date(new Date(v).getTime()+min*60000);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 async function loadTours(){
   const B=$('#tourList');if(!hasSrv){B.innerHTML='<p class="mute">Server ulanmagan.</p>';return}
   B.innerHTML='<p class="mute">Yuklanmoqda</p>';
@@ -365,24 +367,31 @@ async function loadTours(){
   const [{data},{data:cnt}]=await Promise.all([sb.from('tournaments').select('*').gt('ends_at',since).order('starts_at',{ascending:false}).limit(40),sb.from('tournament_players').select('tid')]);
   const c={};(cnt||[]).forEach(x=>c[x.tid]=(c[x.tid]||0)+1);
   const d=(data||[]).sort((a,b)=>{const o={live:0,soon:1,done:2};return o[tStat(a)]-o[tStat(b)]||Date.parse(a.starts_at)-Date.parse(b.starts_at)});
-  B.innerHTML=d.length?d.map(x=>{const s=tStat(x);return`<a class="tc${s==='live'?' live':''}" href="#/t/${x.id}"><div class="row" style="justify-content:space-between"><span class="tag ${s==='live'?'live':s==='soon'?'gold':''}">${s==='live'?'JONLI':s==='soon'?'TEZ ORADA':'TUGADI'}</span><span class="mute">${esc(TCS[x.tc].n)} · ${c[x.id]||0} o'yinchi</span></div><div class="tt">${esc(x.name)}</div>${x.prize?`<div class="prize">🏆 ${esc(x.prize)}</div>`:''}${s!=='done'?`<div class="mute cd" data-cd="${s==='live'?x.ends_at:x.starts_at}" data-pre="${s==='live'?'Tugashiga: ':'Boshlanishiga: '}"></div>`:`<div class="mute">${new Date(x.ends_at).toLocaleString()}</div>`}</a>`}).join(''):`<div class="card"><p class="mute" style="margin:0">Hozircha turnir yo'q. Admin yangi turnir e'lon qilganda shu yerda chiqadi.</p></div>`;
+  B.innerHTML=d.length?d.map(x=>{const s=tStat(x);return`<a class="tc${s==='live'?' live':''}" href="#/t/${x.id}"><div class="row" style="justify-content:space-between"><span class="tag ${s==='live'?'live':s==='soon'?'gold':''}">${s==='live'?'JONLI':s==='soon'?'TEZ ORADA':'TUGADI'}</span><span class="mute">${stageTag(x)}${esc(TCS[x.tc].n)} · ${c[x.id]||0} o'yinchi</span></div><div class="tt">${esc(x.name)}</div>${x.prize?`<div class="prize">🏆 ${esc(x.prize)}</div>`:''}${s!=='done'?`<div class="mute cd" data-cd="${s==='live'?x.ends_at:x.starts_at}" data-pre="${s==='live'?'Tugashiga: ':'Boshlanishiga: '}"></div>`:`<div class="mute">${new Date(x.ends_at).toLocaleString()}</div>`}</a>`}).join(''):`<div class="card"><p class="mute" style="margin:0">Hozircha turnir yo'q. Admin yangi turnir e'lon qilganda shu yerda chiqadi.</p></div>`;
   tickCd();
 }
 async function loadTour(id){
   const B=$('#tourBox');B.innerHTML='<p class="mute">Yuklanmoqda</p>';
   const draw=async()=>{
-    const [{data:x},{data:pl}]=await Promise.all([sb.from('tournaments').select('*').eq('id',id).maybeSingle(),sb.from('tournament_players').select('*').eq('tid',id).order('score',{ascending:false}).order('wins',{ascending:false}).order('joined_at')]);
+    let [{data:x},{data:pl}]=await Promise.all([sb.from('tournaments').select('*').eq('id',id).maybeSingle(),sb.from('tournament_players').select('*').eq('tid',id).order('score',{ascending:false}).order('wins',{ascending:false}).order('joined_at')]);
     if(curView!=='tour')return;
     if(!x){B.innerHTML='<p>Turnir topilmadi.</p>';return}
+    if(x.stage==='final'&&!x.seeded){try{if(await rpc('tour_seed',{p_tid:id})>0)x.seeded=true}catch(e){}}
+    let other=null;if(x.stage==='qual'){const {data:f}=await sb.from('tournaments').select('*').eq('parent',id).maybeSingle();other=f}else if(x.stage==='final'&&x.parent){const {data:q}=await sb.from('tournaments').select('*').eq('id',x.parent).maybeSingle();other=q}
+    const {data:pl2}=x.stage==='final'?await sb.from('tournament_players').select('*').eq('tid',id).order('score',{ascending:false}).order('wins',{ascending:false}).order('joined_at'):{data:pl};
+    pl=pl2;
     const nm=await names((pl||[]).map(p=>p.uid));const s=tStat(x);const mine=ME&&(pl||[]).some(p=>p.uid===ME.id);
+    const N=x.final_size||8;
+    const stageInfo=x.stage==='qual'?`<div class="stg"><b>1-bosqich: Saralash.</b> Eng yaxshi ${N} kishi avtomatik finalga chiqadi.${other?` <a href="#/t/${other.id}">Final: ${new Date(other.starts_at).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} →</a>${other.prize?`<br>Final sovrini: 🏆 ${esc(other.prize)}`:''}`:''}</div>`
+      :x.stage==='final'?`<div class="stg"><b>2-bosqich: Final.</b> Faqat saralashdan o'tgan ${N} kishi o'ynaydi.${other?` <a href="#/t/${other.id}">← Saralash jadvali</a>`:''}</div>`:'';
     B.innerHTML=`<div class="tc${s==='live'?' live':''}" style="padding:20px"><span class="tag ${s==='live'?'live':s==='soon'?'gold':''}" style="justify-self:start">${s==='live'?'JONLI':s==='soon'?'TEZ ORADA':'TUGADI'}</span><div class="tt" style="font-size:24px">${esc(x.name)}</div>
       ${x.prize?`<div class="prize" style="font-size:20px">🏆 ${esc(x.prize)}</div>`:''}
-      <div class="mute">${esc(TCS[x.tc].n)} · Arena: g'alaba 2 ochko, durang 1 ochko. Vaqt tugaguncha istalgancha o'ynaysiz.</div>
+      ${stageInfo}<div class="mute">${esc(TCS[x.tc].n)} · Arena: g'alaba 2 ochko, durang 1 ochko. Vaqt tugaguncha istalgancha o'ynaysiz.</div>
       ${s!=='done'?`<div class="cd" data-cd="${s==='live'?x.ends_at:x.starts_at}" data-pre="${s==='live'?'Tugashiga: ':'Boshlanishiga: '}"></div>`:''}
       ${x.coins?`<div class="mute">Qo'shimcha: ${x.coins} tanga 1-3 o'rinlarga (50/30/20%)</div>`:''}
-      <div class="row">${s==='done'?'':(!ME?`<a class="btn gold" href="#/login">Qatnashish uchun kiring</a>`:mine?`${s==='live'?'<button class="btn gold big" id="tPlay">O\'ynash</button>':''}<button class="btn line" id="tLeave">Chiqish</button>`:'<button class="btn gold big" id="tJoin">Qatnashish</button>')}</div>
+      <div class="row">${s==='done'?'':x.stage==='final'&&!mine?`<div class="mute">${x.seeded?"Siz bu finalda emassiz. Kuzatishingiz mumkin.":"Finalchilar saralash tugagach shu yerda chiqadi."}</div>`:(!ME?`<a class="btn gold" href="#/login">Qatnashish uchun kiring</a>`:mine?`${s==='live'?'<button class="btn gold big" id="tPlay">O\'ynash</button>':''}${x.stage==='final'?'':'<button class="btn line" id="tLeave">Chiqish</button>'}`:'<button class="btn gold big" id="tJoin">Qatnashish</button>')}</div>
       ${s==='done'&&x.prize?'<div class="mute">G\'oliblar sovrin uchun admin bilan chatda bog\'lanadi.</div>':''}</div>
-      <h2 class="sec">Jadval</h2><div class="card list">${(pl||[]).length?pl.map((p,i)=>`<div class="li"${ME&&p.uid===ME.id?' style="background:rgba(226,176,74,.08);border-radius:10px"':''}><span class="rkn">${i<3?['🥇','🥈','🥉'][i]:i+1}</span>${avHtml(nm[p.uid],'sm')}<div class="grow">${flag(nm[p.uid]&&nm[p.uid].country)} ${nmHtml(nm[p.uid])}<small>${p.games} o'yin · ${p.wins} g'alaba · ${nm[p.uid]?nm[p.uid].rating:''}</small></div><span class="val">${p.score}</span></div>`).join(''):'<p class="mute">Hali qatnashchi yo\'q.</p>'}</div>`;
+      <h2 class="sec">Jadval</h2><div class="card list">${(pl||[]).length?pl.map((p,i)=>`${x.stage==='qual'&&i===N?'<div class="cutl">Finalga o\'tish chizig\'i</div>':''}<div class="li${x.stage==='qual'&&i<N&&p.games>0?' qin':''}"${ME&&p.uid===ME.id?' style="background:rgba(226,176,74,.08);border-radius:10px"':''}><span class="rkn">${i<3?['🥇','🥈','🥉'][i]:i+1}</span>${avHtml(nm[p.uid],'sm')}<div class="grow">${flag(nm[p.uid]&&nm[p.uid].country)} ${nmHtml(nm[p.uid])}<small>${p.games} o'yin · ${p.wins} g'alaba · ${nm[p.uid]?nm[p.uid].rating:''}</small></div><span class="val">${p.score}</span></div>`).join(''):'<p class="mute">Hali qatnashchi yo\'q.</p>'}</div>`;
     tickCd();
     const j=$('#tJoin');if(j)j.onclick=async()=>{try{await rpc('tour_join',{p_tid:id});toast("Turnirga qo'shildingiz");draw()}catch(e){toast(errMsg(e))}};
     const l=$('#tLeave');if(l)l.onclick=async()=>{try{await rpc('tour_leave',{p_tid:id});draw()}catch(e){toast(errMsg(e))}};
@@ -1006,19 +1015,27 @@ async function admTours(B){
   const nm=await names((pl||[]).map(p=>p.uid));
   const d0=new Date(Date.now()+10*60000);d0.setSeconds(0,0);const loc=new Date(d0-d0.getTimezoneOffset()*60000).toISOString().slice(0,16);
   B.innerHTML=`<form class="card" id="tF" style="display:grid;gap:10px"><h3>Yangi turnir</h3>
-    <label class="f">Nomi<input id="tN" maxlength="60" placeholder="Masalan: Shanba Blits Kubogi" required></label>
+    <div class="seg" id="tKind" style="margin:0"><button type="button" data-k="cup" class="on">Saralash + Final</button><button type="button" data-k="one">Bitta bosqich</button></div>
+    <label class="f">Nomi<input id="tN" maxlength="50" placeholder="Masalan: Shanba Blits Kubogi" required></label>
     <div class="g2"><label class="f">Vaqt nazorati<select id="tTc">${TCS.map((x,i)=>`<option value="${i}"${i===1?' selected':''}>${esc(x.n)}</option>`).join('')}</select></label>
-    <label class="f">Boshlanishi<input id="tS" type="datetime-local" value="${loc}" required></label>
-    <label class="f">Davomiyligi (daqiqa)<input id="tM" type="number" min="10" max="1440" value="60" required></label>
+    <label class="f"><span id="tSL">Saralash boshlanishi</span><input id="tS" type="datetime-local" value="${loc}" required></label>
+    <label class="f"><span id="tML">Saralash davomiyligi (daqiqa)</span><input id="tM" type="number" min="10" max="10080" value="60" required></label>
+    <label class="f cupf">Final boshlanishi<input id="tFS" type="datetime-local" value="${locAdd(loc,90)}"></label>
+    <label class="f cupf">Final davomiyligi (daqiqa)<input id="tFM" type="number" min="10" max="1440" value="60"></label>
+    <label class="f cupf">Finalga nechta kishi chiqadi<select id="tSz">${[4,8,16,32].map(n=>`<option${n===8?' selected':''}>${n}</option>`).join('')}</select></label>
     <label class="f">Qo'shimcha tanga sovrini (ixtiyoriy)<input id="tC" type="number" min="0" value="0"></label></div>
-    <label class="f">Sovrin (o'yinchilarga ko'rinadi)<input id="tP" maxlength="80" placeholder="Masalan: 1-o'rin 200 000 so'm, 2-o'rin 100 000 so'm"></label>
+    <label class="f"><span id="tPL">Final sovrini (o'yinchilarga ko'rinadi)</span><input id="tP" maxlength="80" placeholder="Masalan: 1-o'rin 200 000 so'm, 2-o'rin 100 000 so'm, 3-o'rin 50 000 so'm"></label>
     <p class="mute" style="margin:0">Kirish bepul. Sovrinni o'zingiz berasiz: turnir tugagach g'oliblar ro'yxati shu yerda chiqadi, ular bilan chatda bog'lanasiz.</p>
     <button class="btn gold">Turnir yaratish</button></form>
-    <h3 style="margin-top:14px">Turnirlar</h3>${(data||[]).map(x=>{const s=tStat(x),ps=byT[x.id]||[];return`<div class="ucard"><div class="row" style="justify-content:space-between"><b>${esc(x.name)}</b><span class="tag ${s==='live'?'live':s==='soon'?'gold':''}">${s==='live'?'JONLI':s==='soon'?'TEZ ORADA':'TUGADI'}</span></div>
+    <h3 style="margin-top:14px">Turnirlar</h3>${(data||[]).map(x=>{const s=tStat(x),ps=byT[x.id]||[];return`<div class="ucard"><div class="row" style="justify-content:space-between"><b>${stageTag(x)}${esc(x.name)}</b><span class="tag ${s==='live'?'live':s==='soon'?'gold':''}">${s==='live'?'JONLI':s==='soon'?'TEZ ORADA':'TUGADI'}</span></div>
       <div class="mute" style="font-size:13px">${new Date(x.starts_at).toLocaleString()} → ${new Date(x.ends_at).toLocaleTimeString().slice(0,5)} · ${esc(TCS[x.tc].n)} · ${ps.length} o'yinchi${x.prize?' · 🏆 '+esc(x.prize):''}${x.coins?' · '+x.coins+' tanga'+(x.paid?' (berilgan)':''):''}</div>
       ${s==='done'&&ps.length?`<div>${ps.slice(0,3).map((p,i)=>`${['🥇','🥈','🥉'][i]} <a href="#/chat/${encodeURIComponent((nm[p.uid]||{}).username||'')}">${esc((nm[p.uid]||{}).username||'?')}</a> (${p.score} ochko)`).join(' &nbsp; ')}</div>`:''}
       <div class="ua"><a class="btn line sm" href="#/t/${x.id}">Ochish</a>${s==='done'&&x.coins&&!x.paid?`<button class="btn gold sm" data-pay="${x.id}">Tangalarni berish</button>`:''}<button class="btn red sm" data-del="${x.id}">O'chirish</button></div></div>`}).join('')||'<p class="mute">Hali turnir yo\'q.</p>'}`;
-  $('#tF').onsubmit=async e=>{e.preventDefault();try{await admDo('admin_create_tournament',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_starts:new Date($('#tS').value).toISOString(),p_minutes:+$('#tM').value,p_prize:$('#tP').value,p_coins:+$('#tC').value||0},'Turnir yaratildi');loadAdmin('tours')}catch(x){}};
+  let kind='cup';const setKind=k=>{kind=k;$$('#tKind button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));$$('#tF .cupf').forEach(e=>e.hidden=k!=='cup');$('#tSL').textContent=k==='cup'?'Saralash boshlanishi':'Boshlanishi';$('#tML').textContent=k==='cup'?'Saralash davomiyligi (daqiqa)':'Davomiyligi (daqiqa)';$('#tPL').textContent=k==='cup'?"Final sovrini (o'yinchilarga ko'rinadi)":"Sovrin (o'yinchilarga ko'rinadi)";$('#tM').max=k==='cup'?10080:1440};
+  $$('#tKind button').forEach(b=>b.onclick=()=>setKind(b.dataset.k));setKind('cup');
+  const syncF=()=>{$('#tFS').value=locAdd($('#tS').value,(+$('#tM').value||60)+30)};$('#tS').onchange=syncF;$('#tM').onchange=syncF;
+  $('#tF').onsubmit=async e=>{e.preventDefault();if(kind==='cup'){try{await admDo('admin_create_cup',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_q_starts:new Date($('#tS').value).toISOString(),p_q_minutes:+$('#tM').value,p_f_starts:new Date($('#tFS').value).toISOString(),p_f_minutes:+$('#tFM').value,p_size:+$('#tSz').value,p_prize:$('#tP').value,p_coins:+$('#tC').value||0},'Saralash va Final yaratildi');loadAdmin('tours')}catch(x){}return}
+    try{await admDo('admin_create_tournament',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_starts:new Date($('#tS').value).toISOString(),p_minutes:+$('#tM').value,p_prize:$('#tP').value,p_coins:+$('#tC').value||0},'Turnir yaratildi');loadAdmin('tours')}catch(x){}};
   $$('#admBox [data-del]').forEach(b=>b.onclick=()=>confirmBox("Turnirni o'chirish","Jadval o'chadi, o'ynalgan o'yinlar saqlanadi.","O'chirish",()=>admDo('admin_delete_tournament',{p_id:b.dataset.del}).then(()=>loadAdmin('tours'),()=>{})));
   $$('#admBox [data-pay]').forEach(b=>b.onclick=()=>admDo('admin_pay_tournament',{p_id:b.dataset.pay},'Tangalar berildi').then(()=>loadAdmin('tours'),()=>{}));
 }

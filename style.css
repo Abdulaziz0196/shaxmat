@@ -333,3 +333,9 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .ucard input{min-height:36px;width:92px;border-radius:10px;padding:0 8px}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media(max-width:520px){.g2{grid-template-columns:1fr}}
+
+.stg{background:rgba(226,176,74,.08);border:1px solid var(--gold3);border-radius:12px;padding:10px 12px;font-size:14px}
+.stg a{color:var(--gold2);font-weight:600;text-decoration:none;white-space:nowrap}
+.li.qin .rkn{color:var(--gold2)}
+.cutl{display:flex;align-items:center;gap:8px;color:var(--gold2);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:4px 0}
+.cutl:before,.cutl:after{content:"";flex:1;height:1px;background:var(--gold3)}

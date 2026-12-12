@@ -586,29 +586,13 @@ begin
 end $$;
 
 -- Turnirlar (arena: g'alaba 2, durang 1)
-create or replace function public.tour_join(p_tid uuid) returns void
-language plpgsql security definer set search_path = public as $$
-declare u uuid := public._need_user(); t public.tournaments;
-begin
-  select * into t from public.tournaments where id = p_tid;
-  if t.id is null or t.ends_at < now() then raise exception 'Turnir tugagan'; end if;
-  insert into public.tournament_players (tid, uid) values (p_tid, u) on conflict do nothing;
-end $$;
-
-create or replace function public.tour_leave(p_tid uuid) returns void
-language plpgsql security definer set search_path = public as $$
-declare u uuid := public._need_user();
-begin
-  delete from public.games where creator = u and tid = p_tid and status = 'waiting';
-  delete from public.tournament_players where tid = p_tid and uid = u and games = 0;
-end $$;
-
 create or replace function public.tour_match(p_tid uuid) returns public.games
 language plpgsql security definer set search_path = public as $$
 declare u uuid := public._need_user(); t public.tournaments; found uuid; g public.games;
 begin
   select * into t from public.tournaments where id = p_tid;
   if t.id is null then raise exception 'Turnir topilmadi'; end if;
+  if t.stage = 'final' then perform public.tour_seed(p_tid); end if;
   if now() < t.starts_at then raise exception 'Turnir hali boshlanmagan'; end if;
   if now() > t.ends_at then raise exception 'Turnir tugagan'; end if;
   if not exists (select 1 from public.tournament_players where tid = p_tid and uid = u) then raise exception 'Avval turnirga qo''shiling'; end if;
@@ -729,6 +713,77 @@ create or replace function public.admin_delete_message(p_id bigint) returns void
 language plpgsql security definer set search_path = public as $$
 begin perform public._need_admin(); delete from public.messages where id = p_id; end $$;
 
+-- ============ Saralash + Final ============
+alter table public.tournaments add column if not exists stage text not null default 'arena';
+alter table public.tournaments add column if not exists parent uuid references public.tournaments(id) on delete cascade;
+alter table public.tournaments add column if not exists final_size int not null default 8;
+alter table public.tournaments add column if not exists seeded boolean not null default false;
+
+-- Saralash tugagach eng yaxshi N tasini finalga qo'shadi (bir marta)
+create or replace function public.tour_seed(p_tid uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare f public.tournaments; q public.tournaments; n int := 0;
+begin
+  select * into f from public.tournaments where id = p_tid for update;
+  if f.id is null or f.stage <> 'final' or f.seeded then return 0; end if;
+  select * into q from public.tournaments where id = f.parent;
+  if q.id is null or q.ends_at > now() then return 0; end if;
+  insert into public.tournament_players (tid, uid)
+    select p_tid, uid from public.tournament_players
+    where tid = q.id and games > 0
+    order by score desc, wins desc, joined_at
+    limit f.final_size
+  on conflict do nothing;
+  get diagnostics n = row_count;
+  update public.tournaments set seeded = true where id = p_tid;
+  return n;
+end $$;
+
+create or replace function public.tour_join(p_tid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); t public.tournaments;
+begin
+  select * into t from public.tournaments where id = p_tid;
+  if t.id is null or t.ends_at < now() then raise exception 'Turnir tugagan'; end if;
+  if t.stage = 'final' then raise exception 'Finalga faqat saralashdan o''tganlar kiradi'; end if;
+  insert into public.tournament_players (tid, uid) values (p_tid, u) on conflict do nothing;
+end $$;
+
+create or replace function public.tour_leave(p_tid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user();
+begin
+  if exists (select 1 from public.tournaments where id = p_tid and stage = 'final') then
+    raise exception 'Finaldan chiqib bo''lmaydi';
+  end if;
+  delete from public.games where creator = u and tid = p_tid and status = 'waiting';
+  delete from public.tournament_players where tid = p_tid and uid = u and games = 0;
+end $$;
+
+create or replace function public.admin_create_cup(p_name text, p_tc int, p_q_starts timestamptz, p_q_minutes int,
+  p_f_starts timestamptz, p_f_minutes int, p_size int, p_prize text default '', p_coins int default 0)
+returns public.tournaments language plpgsql security definer set search_path = public as $$
+declare q public.tournaments; f public.tournaments;
+begin
+  perform public._need_admin();
+  if btrim(coalesce(p_name, '')) = '' then raise exception 'Nom kiriting'; end if;
+  if p_tc not between 0 and 4 then raise exception 'Noto''g''ri vaqt nazorati'; end if;
+  if p_q_minutes not between 10 and 10080 then raise exception 'Saralash davomiyligi 10 daqiqadan 7 kungacha'; end if;
+  if p_f_minutes not between 10 and 1440 then raise exception 'Final davomiyligi 10-1440 daqiqa'; end if;
+  if p_size not in (2, 4, 8, 16, 32) then raise exception 'Finalchilar soni 2, 4, 8, 16 yoki 32'; end if;
+  if p_f_starts < p_q_starts + make_interval(mins => p_q_minutes) then raise exception 'Final saralash tugagandan keyin boshlanishi kerak'; end if;
+  insert into public.tournaments (name, tc, starts_at, ends_at, prize, coins, created_by, stage, final_size)
+  values (btrim(p_name) || ' · Saralash', p_tc, p_q_starts, p_q_starts + make_interval(mins => p_q_minutes),
+    'Eng yaxshi ' || p_size || ' kishi finalga chiqadi', 0, auth.uid(), 'qual', p_size)
+  returning * into q;
+  insert into public.tournaments (name, tc, starts_at, ends_at, prize, coins, created_by, stage, parent, final_size)
+  values (btrim(p_name) || ' · Final', p_tc, p_f_starts, p_f_starts + make_interval(mins => p_f_minutes),
+    coalesce(p_prize, ''), greatest(0, coalesce(p_coins, 0)), auth.uid(), 'final', q.id, p_size)
+  returning * into f;
+  return f;
+end $$;
+
+
 -- ============ Xavfsizlik (RLS) va ruxsatlar ============
 alter table public.profiles enable row level security;
 alter table public.games enable row level security;
@@ -783,9 +838,14 @@ grant execute on function public.heartbeat(), public.update_profile(text, text, 
   public.admin_set_setting(text, text), public.admin_create_tournament(text, int, timestamptz, int, text, int),
   public.admin_delete_tournament(uuid), public.admin_pay_tournament(uuid), public.admin_delete_message(bigint) to authenticated;
 grant execute on function public.online_count() to anon, authenticated;
+grant execute on function public.tour_seed(uuid), public.admin_create_cup(text, int, timestamptz, int, timestamptz, int, int, text, int) to authenticated;
+grant execute on function public.tour_seed(uuid) to anon;
 
 -- Onlayn yangilanishlar (Realtime)
 do $$ begin
   begin alter publication supabase_realtime add table public.games; exception when others then null; end;
   begin alter publication supabase_realtime add table public.messages; exception when others then null; end;
 end $$;
+
+-- PostgREST yangi funksiyalarni ko'rishi uchun
+notify pgrst, 'reload schema';

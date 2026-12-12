@@ -78,6 +78,9 @@ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw 
 say "5/6 Ishga tushirish"
 docker compose --env-file .env.all up -d
 docker compose --env-file .env.all restart auth web
+for i in $(seq 1 30); do docker compose --env-file .env.all exec -T db pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done
+echo "Ma'lumotlar bazasi yangilanmoqda..."
+docker compose --env-file .env.all exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d chess -q -f /schema/schema.sql 2>&1 | grep -v NOTICE || true
 for i in $(seq 1 60); do
   docker compose --env-file .env.all exec -T auth wget -qO- http://127.0.0.1:9999/health >/dev/null 2>&1 && break; sleep 3
 done
