@@ -113,7 +113,7 @@ function explain(fen,u,an){
 }
 
 /* ---------- marshrutlar ---------- */
-const VIEWS=['welcome','home','play','bot','top','tours','tour','shop','profile','friends','chat','puzzles','learn','settings','auth','game','admin'];
+const VIEWS=['welcome','home','play','bot','top','tours','tour','shop','profile','friends','chat','puzzles','learn','clubs','club','settings','auth','game','admin'];
 const TABOF={home:'home',welcome:'home',top:'top',tours:'tours',tour:'tours',shop:'shop',profile:'profile'};
 const TABVIEWS=['home','welcome','top','tours','shop'];
 let curView='';
@@ -145,6 +145,8 @@ async function route(){
   if(r==='puzzles'){show('puzzles');loadPuzzles(q);return}
   if(r==='pz'&&arg){show('game');openPuzzle(arg);return}
   if(r==='rush'){show('game');startRush();return}
+  if(r==='clubs'){show('clubs');loadClubs();return}
+  if(r==='club'&&arg){show('club');loadClub(arg);return}
   if(r==='learn'){if(arg){show('game');openLesson(arg,parts[2]!=null?+parts[2]:null)}else{show('learn');loadLearn()}return}
   if(r==='settings'){show('settings');loadSettings();return}
   if(r==='admin'){if(!ME||!ME.is_admin){toast('Faqat admin uchun');go('#/');return}show('admin');loadAdmin(q||'dash');return}
@@ -326,6 +328,7 @@ async function loadHome(){
   const rec=[];const dp=dailyPuzzle();
   if(dp)rec.push(`<a class="ri" href="#/pz/${dp.id}"><span class="ic">${svg('puzzle')}</span><div><b>Kunlik masala</b><small>${esc(dp.title)} · +20 tanga</small></div></a>`);
   {const pr=lesProg(),nx=LES.find(l=>(pr[l.id]||0)<l.steps.length);if(nx)rec.push(`<a class="ri" href="#/learn/${nx.id}"><span class="ic">🎓</span><div><b>Shaxmat darsi: ${esc(nx.title)}</b><small>O'zbekcha interaktiv dars · +15 tanga</small></div></a>`)}
+  if(ME)rec.push(`<a class="ri" href="#/clubs"><span class="ic">🛡️</span><div><b>Klublar</b><small>Jamoa tuzing yoki klubga qo'shiling, jamoaviy turnirlarda o'ynang</small></div></a>`);
   rec.push(`<a class="ri" href="#/bot"><span class="ic">${svg('bot')}</span><div><b>Kompyuter bilan mashq</b><small>4 daraja, reytingsiz</small></div></a>`);
   if(ME){try{const {data}=await sb.from('games').select('id').eq('status','active').or(`white.eq.${ME.id},black.eq.${ME.id}`).limit(1);if(data&&data[0])rec.unshift(`<a class="ri" href="#/g/${data[0].id}" style="border-color:var(--gold)"><span class="ic">${svg('bolt')}</span><div><b>O'yiningiz davom etmoqda</b><small>Qaytish uchun bosing</small></div></a>`)}catch(e){}}
   if(hasSrv){try{const {data}=await sb.from('games').select('id,tc,w:profiles!games_white_fkey(username,rating),b:profiles!games_black_fkey(username,rating)').eq('status','active').order('updated_at',{ascending:false}).limit(2);
@@ -401,6 +404,7 @@ async function loadTop(){
   const L=$('#topList'),P=$('#podium');
   if(!hasSrv){P.innerHTML='';L.innerHTML='<p class="mute">Server ulanmagan.</p>';return}
   L.innerHTML='<p class="mute">Yuklanmoqda</p>';
+  if(topSeg==='k'){P.innerHTML='';try{const cl=await rpc('club_list');L.innerHTML=cl.length?cl.map((c,i)=>`<a class="li" href="#/club/${c.id}" style="text-decoration:none;color:inherit"><span class="rkn">${i<3?['🥇','🥈','🥉'][i]:i+1}</span>${avHtml({avatar:c.emblem},'sm')}<div class="grow"><b>${esc(c.name)}</b> <span class="ctag">${esc(c.tag)}</span><small>${c.members} a'zo · jamoaviy ochko ${c.pts}</small></div><span class="val">${c.power}</span></a>`).join('')+'<p class="mute" style="padding:8px">Kuch = eng kuchli 5 a\'zoning o\'rtacha reytingi. <a href="#/clubs">Barcha klublar →</a></p>':'<p class="mute">Hali klub yo\'q. <a href="#/clubs">Birinchi klubni oching →</a></p>'}catch(e){L.innerHTML=`<p class="err">${esc(errMsg(e))}</p>`}return}
   const key=topSeg==='p'?'puzzles':'rating';
   let q=sb.from('profiles').select(PCOLS+',games,wins,losses,draws,puzzles').eq('banned',false).order(key,{ascending:false}).limit(100);
   if(topSeg==='c'){if(!ME){L.innerHTML='<p class="mute">Davlat reytingi uchun kiring.</p>';P.innerHTML='';return}q=q.eq('country',ME.country)}
@@ -413,7 +417,7 @@ async function loadTop(){
 
 /* ---------- turnirlar ---------- */
 const tStat=x=>{const n=Date.now();return n<Date.parse(x.starts_at)?'soon':n<Date.parse(x.ends_at)?'live':'done'};
-function stageTag(x){return x.practice?'<span class="tag">MASHQ</span> ':x.stage==='qual'?'<span class="tag">SARALASH</span> ':x.stage==='final'?'<span class="tag gold">FINAL</span> ':''}
+function stageTag(x){return x.team?'<span class="tag blue">JAMOAVIY</span> ':x.practice?'<span class="tag">MASHQ</span> ':x.stage==='qual'?'<span class="tag">SARALASH</span> ':x.stage==='final'?'<span class="tag gold">FINAL</span> ':''}
 function prizeStr(){return [1,2,3].map(i=>{const v=$('#tP'+i).value.trim();return v?i+"-o'rin "+v:''}).filter(Boolean).join(', ')}
 function locAdd(v,min){const d=new Date(new Date(v).getTime()+min*60000);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 let tourSeg='list';
@@ -455,8 +459,10 @@ async function loadTour(id){
       ${x.coins?`<div class="mute">Qo'shimcha: ${x.coins} tanga 1-3 o'rinlarga (50/30/20%)</div>`:''}
       <div class="row">${s==='done'?'':x.stage==='final'&&!mine?`<div class="mute">${x.seeded?"Siz bu finalda emassiz. Kuzatishingiz mumkin.":"Finalchilar saralash tugagach shu yerda chiqadi."}</div>`:(!ME?`<a class="btn gold" href="#/login">Qatnashish uchun kiring</a>`:mine?`${s==='live'?'<button class="btn gold big" id="tPlay">O\'ynash</button>':''}${x.stage==='final'?'':'<button class="btn line" id="tLeave">Chiqish</button>'}`:'<button class="btn gold big" id="tJoin">Qatnashish</button>')}</div>
       ${s==='done'&&x.prize?'<div class="mute">G\'oliblar sovrin uchun admin bilan chatda bog\'lanadi.</div>':''}</div>
+      ${x.team?`<h2 class="sec">Klublar jadvali</h2><p class="mute" style="margin-top:-6px">Har klubning eng yaxshi 5 o'yinchisi ochkolari qo'shiladi. Qatnashish uchun klubda bo'lish kerak.</p><div class="card list" id="clubTbl"><p class="mute">Yuklanmoqda</p></div>`:''}
       <h2 class="sec">Jadval</h2><div class="card list">${(pl||[]).length?pl.map((p,i)=>`${x.stage==='qual'&&i===N?'<div class="cutl">Finalga o\'tish chizig\'i</div>':''}<div class="li${x.stage==='qual'&&i<N&&p.games>0?' qin':''}"${ME&&p.uid===ME.id?' style="background:rgba(226,176,74,.08);border-radius:10px"':''}><span class="rkn">${i<3?['🥇','🥈','🥉'][i]:i+1}</span>${avHtml(nm[p.uid],'sm')}<div class="grow">${flag(nm[p.uid]&&nm[p.uid].country)} ${nmHtml(nm[p.uid])}<small>${p.games} o'yin · ${p.wins} g'alaba · ${nm[p.uid]?nm[p.uid].rating:''}</small></div><span class="val">${p.score}</span></div>`).join(''):'<p class="mute">Hali qatnashchi yo\'q.</p>'}</div>`;
     tickCd();
+    if(x.team)rpc('club_tour_table',{p_tid:id}).then(ct=>{const e=$('#clubTbl');if(e)e.innerHTML=ct.length?ct.map((c,i)=>`<a class="li" href="#/club/${c.id}" style="text-decoration:none;color:inherit"><span class="rkn">${i<3?['🥇','🥈','🥉'][i]:i+1}</span>${avHtml({avatar:c.emblem},'sm')}<div class="grow"><b>${esc(c.name)}</b> <span class="ctag">${esc(c.tag)}</span><small>${c.players} o'yinchi</small></div><span class="val">${c.score}</span></a>`).join(''):'<p class="mute">Hali klub yo\'q.</p>'}).catch(()=>{});
     const j=$('#tJoin');if(j)j.onclick=async()=>{try{await rpc('tour_join',{p_tid:id});toast("Turnirga qo'shildingiz");draw()}catch(e){toast(errMsg(e))}};
     const l=$('#tLeave');if(l)l.onclick=async()=>{try{await rpc('tour_leave',{p_tid:id});draw()}catch(e){toast(errMsg(e))}};
     const p=$('#tPlay');if(p)p.onclick=async()=>{p.disabled=true;try{const g=await rpc('tour_match',{p_tid:id});go('#/g/'+g.id)}catch(e){toast(errMsg(e));p.disabled=false}};
@@ -521,12 +527,13 @@ async function loadProfile(name,tab){
     `<a class="btn line sm" href="#/chat/${encodeURIComponent(p.username)}">Xabar</a>`+(rel&&rel.status==='accepted'?`<button class="btn line sm" id="pInv">O'yinga chaqirish</button>`:'')}
   B.innerHTML=`<div class="phead">${avHtml(p,'xl')}<h1>${esc(p.username)}${vb(p)}</h1>
     <div class="mute">${flag(p.country)} ${esc(cname(p.country))} · ${isOn(p)?'<span style="color:var(--good)">onlayn</span>':ago(p.last_seen)}${p.is_admin?' · <span class="tag adm">admin</span>':''}${p.banned?' · <span class="tag ban">bloklangan</span>':''}</div>
-    ${p.bio?`<p style="margin:4px 0;max-width:46ch">${esc(p.bio)}</p>`:''}
+    ${p.bio?`<p style="margin:4px 0;max-width:46ch">${esc(p.bio)}</p>`:''}<div id="pClub"></div>
     <div class="stats3"><div><b class="elo">${p.rating}</b><small>ELO · #${(count||0)+1}</small></div><div><b style="color:var(--good)">${p.wins}</b><small>${t('wins')}</small></div><div><b style="color:var(--bad)">${p.losses}</b><small>${t('losses')}</small></div></div>
     <div style="width:100%;max-width:420px;margin-top:6px"><div class="row" style="justify-content:space-between"><small>Daraja: <b style="color:var(--gold2)">${esc(tr.name)}</b></small><small class="mute">${tr.next?tr.need+' ochko → '+esc(tr.next):''}</small></div><div class="bar"><i style="width:${tr.pct}%"></i></div></div>
     <div class="row" style="justify-content:center;margin-top:8px">${act}</div></div>
     <div class="seg" style="margin-top:14px" id="pTabs"><button data-t="stats">${t('stats')}</button><button data-t="ach">${t('achievements')}</button><button data-t="games">${t('games')}</button></div>
     <div id="pTab"></div>`;
+  sb.from('club_members').select('role,c:clubs(id,name,tag,emblem)').eq('uid',p.id).maybeSingle().then(({data:cm})=>{const e=$('#pClub');if(e&&cm&&cm.c)e.innerHTML=`<a class="clchip" href="#/club/${cm.c.id}">${avHtml({avatar:cm.c.emblem},'sm')}<b>${esc(cm.c.name)}</b><span class="ctag">${esc(cm.c.tag)}</span>${cm.role==='owner'?'<small>sardor</small>':''}</a>`});
   const draw=async tb=>{
     $$('#pTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tb));const T=$('#pTab');
     if(tb==='stats')T.innerHTML=`<div class="card"><h3>Reyting tarixi</h3>${ratingChart(pts,T.clientWidth-34)}</div><div class="kpis" style="margin-top:12px">
@@ -1138,6 +1145,59 @@ function openPuzzle(id){
   const pz=findPz(id);if(!pz){status('Masala topilmadi','');return}
   GS=newGS('puzzle');GS.pz=pz;GS.start=pz.fen;GS.chess=new Chess(pz.fen);GS.me=GS.chess.turn();GS.step=0;GS.pzOk=false;GS.fails=0;setupBoard();render();
 }
+/* ---------- klublar ---------- */
+let MYCLUB=null;
+async function myClub(){if(!ME)return MYCLUB=null;const {data}=await sb.from('club_members').select('cid,role').eq('uid',ME.id).maybeSingle();return MYCLUB=data||null}
+async function loadClubs(){
+  const L=$('#clubList');L.innerHTML='<p class="mute">Yuklanmoqda</p>';
+  let cl=[];try{cl=await rpc('club_list')}catch(e){L.innerHTML=`<p class="err">${esc(errMsg(e))}</p>`;return}
+  const mc=await myClub();const mine=mc&&cl.find(c=>c.id===mc.cid);
+  $('#myClub').innerHTML=mine?`<a class="clhero" href="#/club/${mine.id}">${avHtml({avatar:mine.emblem},'lg')}<div class="grow"><small class="mute">Mening klubim</small><b>${esc(mine.name)} <span class="ctag">${esc(mine.tag)}</span></b><small class="mute">${mine.members} a'zo · kuch ${mine.power}</small></div><span class="btn gold sm">Ochish</span></a>`
+    :`<div class="clhero"><span style="font-size:40px">🛡️</span><div class="grow"><b>O'z klubingizni oching</b><small class="mute">Do'stlaringizni yig'ing, klub chatida gaplashing va jamoaviy turnirlarda birga o'ynang. Ochish narxi: 100 tanga.</small></div>${ME?'<button class="btn gold sm" id="clNew">Klub ochish</button>':'<a class="btn gold sm" href="#/login">Kirish</a>'}</div>`;
+  const nb=$('#clNew');if(nb)nb.onclick=clubCreateModal;
+  const draw=()=>{const q=($('#clQ').value||'').trim().toLowerCase();const f=cl.filter(c=>!q||c.name.toLowerCase().includes(q)||c.tag.toLowerCase().includes(q));
+    L.innerHTML=f.length?f.map((c,i)=>`<a class="clc" href="#/club/${c.id}">${avHtml({avatar:c.emblem},'lg')}<div class="grow"><b>${esc(c.name)} <span class="ctag">${esc(c.tag)}</span></b><small class="mute">${esc(c.descr||'')}</small><div class="clm"><span>👥 ${c.members}/50</span><span>⚡ ${c.power}</span><span>🏆 ${c.pts}</span></div></div></a>`).join(''):'<p class="mute">Klub topilmadi.</p>'};
+  $('#clQ').oninput=draw;draw();
+}
+function emblemPick(sel){return `<div class="empick">${Object.keys(AVC).filter(k=>/^a\d+$/.test(k)).map(k=>`<button type="button" data-em="${k}" class="${k===sel?'on':''}">${avHtml({avatar:k},'')}</button>`).join('')}</div>`}
+function clubCreateModal(){
+  modal(`<h3>Klub ochish</h3><form id="clF" class="stack"><label class="f">Klub nomi<input id="clN" maxlength="30" required placeholder="Masalan: Toshkent Sherlari"></label>
+    <label class="f">Teg (2-5 harf)<input id="clT" maxlength="5" required placeholder="TSH" style="text-transform:uppercase"></label>
+    <div class="f">Gerb${emblemPick('a1')}</div><label class="f">Klub haqida<textarea id="clD" maxlength="300" rows="2"></textarea></label>
+    <p class="mute" style="margin:0">Narxi: 100 tanga. Sizda ${ME.coins} tanga bor.</p><p class="err" id="clE"></p><button class="btn gold">Ochish</button></form>`,b=>{
+    let em='a1';b.querySelectorAll('[data-em]').forEach(x=>x.onclick=()=>{em=x.dataset.em;b.querySelectorAll('[data-em]').forEach(y=>y.classList.toggle('on',y===x))});
+    b.querySelector('#clF').onsubmit=async e=>{e.preventDefault();try{const id=await rpc('club_create',{p_name:$('#clN').value,p_tag:$('#clT').value,p_emblem:em,p_descr:$('#clD').value});ME.coins-=100;renderTop();$('#modal').hidden=true;toast('Klub ochildi!');go('#/club/'+id)}catch(x){$('#clE').textContent=errMsg(x)}}})
+}
+async function loadClub(id){
+  const B=$('#clubBox');B.innerHTML='<p class="mute">Yuklanmoqda</p>';
+  const draw=async()=>{
+    const [{data:c},{data:ms},mc]=await Promise.all([sb.from('clubs').select('*').eq('id',id).maybeSingle(),sb.from('club_members').select('uid,role,joined_at').eq('cid',id),myClub()]);
+    if(curView!=='club')return;if(!c){B.innerHTML='<div class="card"><p>Klub topilmadi.</p><a href="#/clubs">Klublar →</a></div>';return}
+    const nm=await names((ms||[]).map(m=>m.uid));const mem=(ms||[]).filter(m=>nm[m.uid]).sort((a,b)=>(b.role==='owner')-(a.role==='owner')||nm[b.uid].rating-nm[a.uid].rating);
+    const inC=mc&&mc.cid===id,owner=inC&&mc.role==='owner',isA=ME&&ME.is_admin;
+    const top5=mem.map(m=>nm[m.uid].rating).sort((a,b)=>b-a).slice(0,5),power=top5.length?Math.round(top5.reduce((a,b)=>a+b,0)/top5.length):0;
+    const act=!ME?'<a class="btn gold sm" href="#/login">Qo\'shilish uchun kiring</a>':inC?`${owner?'<button class="btn line sm" id="clEdit">Tahrirlash</button>':''}<button class="btn line sm" id="clLeave">Klubdan chiqish</button>`:mc?'<span class="mute">Siz boshqa klubdasiz</span>':'<button class="btn gold sm" id="clJoin">Qo\'shilish</button>';
+    B.innerHTML=`<div class="phead">${avHtml({avatar:c.emblem},'xl')}<h1>${esc(c.name)} <span class="ctag big">${esc(c.tag)}</span></h1>${c.descr?`<p style="margin:4px 0;max-width:46ch">${esc(c.descr)}</p>`:''}
+      <div class="stats3"><div><b class="elo">${mem.length}</b><small>a'zo</small></div><div><b style="color:var(--gold2)">${power}</b><small>kuch</small></div><div><b>${new Date(c.created_at).toLocaleDateString([],{day:'numeric',month:'short'})}</b><small>ochilgan</small></div></div>
+      <div class="row" style="justify-content:center;margin-top:8px">${act}${isA?'<button class="btn red sm" id="clDel">O\'chirish (admin)</button>':''}</div></div>
+      ${inC?`<h2 class="sec">Klub chati</h2><div class="card clchat"><div id="clMsgs" class="clmsgs"><p class="mute">Yuklanmoqda</p></div><form id="clSay" class="row"><input id="clIn" maxlength="500" placeholder="Xabar yozing" autocomplete="off" style="flex:1"><button class="btn gold sm">Yuborish</button></form></div>`:''}
+      <h2 class="sec">A'zolar</h2><div class="card list">${mem.map((m,i)=>{const p=nm[m.uid];return`<div class="li"><span class="rkn">${i+1}</span>${avHtml(p,'sm')}<div class="grow">${flag(p.country)} ${nmHtml(p)} ${m.role==='owner'?'<span class="tag gold">sardor</span>':''}<small>${isOn(p)?'onlayn':ago(p.last_seen)}</small></div><span class="val">${p.rating}</span>${(owner||isA)&&m.role!=='owner'?`<button class="btn line sm" data-kick="${m.uid}">Chiqarish</button>`:''}${ME&&m.uid!==ME.id&&isOn(p)?`<a class="btn line sm" href="#/chat/${encodeURIComponent(p.username)}">Xabar</a>`:''}</div>`}).join('')}</div>`;
+    const on=(s,f)=>{const e=$(s);if(e)e.onclick=f};
+    on('#clJoin',async()=>{try{await rpc('club_join',{p_cid:id});toast('Klubga qo\'shildingiz');draw()}catch(e){toast(errMsg(e))}});
+    on('#clLeave',()=>confirmBox('Klubdan chiqish',owner?'Siz sardorsiz: sardorlik eng eski a\'zoga o\'tadi. Agar yolg\'iz bo\'lsangiz klub o\'chadi.':'Rostdan chiqasizmi?','Chiqish',async()=>{try{await rpc('club_leave');go('#/clubs')}catch(e){toast(errMsg(e))}}));
+    on('#clDel',()=>confirmBox('Klubni o\'chirish','Klub va uning chati butunlay o\'chadi.','O\'chirish',async()=>{try{await rpc('admin_club_delete',{p_cid:id});go('#/clubs')}catch(e){toast(errMsg(e))}}));
+    on('#clEdit',()=>modal(`<h3>Klubni tahrirlash</h3><div class="stack"><div class="f">Gerb${emblemPick(c.emblem)}</div><label class="f">Klub haqida<textarea id="ceD" maxlength="300" rows="3">${esc(c.descr)}</textarea></label><button class="btn gold" id="ceS">Saqlash</button></div>`,b=>{let em=c.emblem;b.querySelectorAll('[data-em]').forEach(x=>x.onclick=()=>{em=x.dataset.em;b.querySelectorAll('[data-em]').forEach(y=>y.classList.toggle('on',y===x))});
+      b.querySelector('#ceS').onclick=async()=>{try{await rpc('club_edit',{p_descr:$('#ceD').value,p_emblem:em});$('#modal').hidden=true;draw()}catch(e){toast(errMsg(e))}}}));
+    $$('#clubBox [data-kick]').forEach(b=>b.onclick=()=>confirmBox('A\'zoni chiqarish','Bu o\'yinchi klubdan chiqariladi.','Chiqarish',async()=>{try{await rpc('club_kick',{p_uid:b.dataset.kick});draw()}catch(e){toast(errMsg(e))}}));
+    if(inC){const f=$('#clSay');f.onsubmit=async e=>{e.preventDefault();const i=$('#clIn'),v=i.value.trim();if(!v)return;i.value='';try{await rpc('club_say',{p_body:v});loadMsgs()}catch(x){toast(errMsg(x))}};loadMsgs()}
+  };
+  const loadMsgs=async()=>{const box=$('#clMsgs');if(!box)return;const {data}=await sb.from('club_msgs').select('id,uid,body,at').eq('cid',id).order('id',{ascending:false}).limit(60);
+    const d=(data||[]).reverse();const nm=await names(d.map(m=>m.uid));const atB=box.scrollHeight-box.scrollTop-box.clientHeight<40;
+    box.innerHTML=d.length?d.map(m=>{const p=nm[m.uid]||{};const me=ME&&m.uid===ME.id;return`<div class="cb ${me?'me':''}">${me?'':avHtml(p,'sm')}<div class="cbb">${me?'':`<b>${esc(p.username||'?')}</b>`}<span>${esc(m.body)}</span><small>${new Date(m.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></div></div>`}).join(''):'<p class="mute">Hali xabar yo\'q. Birinchi bo\'lib yozing!</p>';
+    if(atB||!box.dataset.s){box.scrollTop=box.scrollHeight;box.dataset.s=1}};
+  await draw();const T=setInterval(()=>{if(!document.hidden)loadMsgs()},5000);onLeave(()=>clearInterval(T));
+}
+
 /* ---------- darslar ---------- */
 const lesProg=()=>LS.get('les')||{};
 function lesSave(id,n){const p=lesProg();if((p[id]||0)<n){p[id]=n;LS.set('les',p)}}
@@ -1322,7 +1382,7 @@ async function admTours(B){
   const nm=await names((pl||[]).map(p=>p.uid));
   const d0=new Date(Date.now()+10*60000);d0.setSeconds(0,0);const loc=new Date(d0-d0.getTimezoneOffset()*60000).toISOString().slice(0,16);
   B.innerHTML=`<form class="card" id="tF" style="display:grid;gap:10px"><h3>Yangi turnir</h3>
-    <div class="seg" id="tKind" style="margin:0"><button type="button" data-k="cup" class="on">Saralash + Final</button><button type="button" data-k="one">Bitta bosqich</button><button type="button" data-k="prac">Mashq (reytingsiz)</button></div>
+    <div class="seg" id="tKind" style="margin:0"><button type="button" data-k="cup" class="on">Saralash + Final</button><button type="button" data-k="one">Bitta bosqich</button><button type="button" data-k="prac">Mashq (reytingsiz)</button><button type="button" data-k="team">Jamoaviy (klublar)</button></div>
     <p class="mute pracf" style="margin:0" hidden>Mashq turniri: reytingsiz, sovrinsiz, bitta bosqich. Ishtirokchilarga turnir sahifasida "admin dvijok yordamidan foydalanishi mumkin" deb oldindan yoziladi.</p>
     <label class="f">Nomi<input id="tN" maxlength="50" value="Global Chess Kubogi" required></label>
     <div class="g2"><label class="f">Vaqt nazorati<select id="tTc">${TCS.map((x,i)=>`<option value="${i}"${i===1?' selected':''}>${esc(x.n)}</option>`).join('')}</select></label>
@@ -1346,7 +1406,7 @@ async function admTours(B){
   $$('#tKind button').forEach(b=>b.onclick=()=>setKind(b.dataset.k));setKind('cup');
   const syncF=()=>{$('#tFS').value=locAdd($('#tS').value,(+$('#tM').value||60)+30)};$('#tS').onchange=syncF;$('#tM').onchange=syncF;
   $('#tF').onsubmit=async e=>{e.preventDefault();if(kind==='cup'){try{await admDo('admin_create_cup',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_q_starts:new Date($('#tS').value).toISOString(),p_q_minutes:+$('#tM').value,p_f_starts:new Date($('#tFS').value).toISOString(),p_f_minutes:+$('#tFM').value,p_size:+$('#tSz').value,p_prize:prizeStr(),p_coins:+$('#tC').value||0},'Saralash va Final yaratildi');loadAdmin('tours')}catch(x){}return}
-    const pr=kind==='prac';try{const t=await admDo('admin_create_tournament',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_starts:new Date($('#tS').value).toISOString(),p_minutes:+$('#tM').value,p_prize:pr?'':prizeStr(),p_coins:pr?0:(+$('#tC').value||0)},pr?'Mashq turniri yaratildi':'Turnir yaratildi');if(pr)await rpc('admin_set_tour_practice',{p_tid:t.id,p_on:true});loadAdmin('tours')}catch(x){toast(errMsg(x))}};
+    const pr=kind==='prac';try{const t=await admDo('admin_create_tournament',{p_name:$('#tN').value,p_tc:+$('#tTc').value,p_starts:new Date($('#tS').value).toISOString(),p_minutes:+$('#tM').value,p_prize:pr?'':prizeStr(),p_coins:pr?0:(+$('#tC').value||0)},pr?'Mashq turniri yaratildi':'Turnir yaratildi');if(pr)await rpc('admin_set_tour_practice',{p_tid:t.id,p_on:true});if(kind==='team')await rpc('admin_set_tour_team',{p_tid:t.id,p_on:true});loadAdmin('tours')}catch(x){toast(errMsg(x))}};
   $$('#admBox [data-del]').forEach(b=>b.onclick=()=>confirmBox("Turnirni o'chirish","Jadval o'chadi, o'ynalgan o'yinlar saqlanadi.","O'chirish",()=>admDo('admin_delete_tournament',{p_id:b.dataset.del}).then(()=>loadAdmin('tours'),()=>{})));
   $$('#admBox [data-pay]').forEach(b=>b.onclick=()=>admDo('admin_pay_tournament',{p_id:b.dataset.pay},'Tangalar berildi').then(()=>loadAdmin('tours'),()=>{}));
 }

@@ -717,6 +717,7 @@ begin perform public._need_admin(); delete from public.messages where id = p_id;
 
 -- ============ Saralash + Final ============
 alter table public.tournaments add column if not exists stage text not null default 'arena';
+alter table public.tournaments add column if not exists team boolean not null default false;
 alter table public.tournaments add column if not exists parent uuid references public.tournaments(id) on delete cascade;
 alter table public.tournaments add column if not exists final_size int not null default 8;
 alter table public.tournaments add column if not exists seeded boolean not null default false;
@@ -749,6 +750,9 @@ begin
   select * into t from public.tournaments where id = p_tid;
   if t.id is null or t.ends_at < now() then raise exception 'Turnir tugagan'; end if;
   if t.stage = 'final' then raise exception 'Finalga faqat saralashdan o''tganlar kiradi'; end if;
+  if coalesce(t.team, false) and not exists (select 1 from public.club_members where uid = u) then
+    raise exception 'Jamoaviy turnirga faqat klub a''zolari qatnasha oladi. Avval klubga qo''shiling.';
+  end if;
   insert into public.tournament_players (tid, uid) values (p_tid, u) on conflict do nothing;
 end $$;
 
@@ -1320,6 +1324,141 @@ begin
   return 15;
 end $$;
 grant execute on function public.lesson_done(text) to authenticated;
+
+-- ============ Klublar ============
+create table if not exists public.clubs (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  tag text not null unique,
+  emblem text not null default 'a1',
+  descr text not null default '',
+  owner uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now());
+create table if not exists public.club_members (
+  uid uuid primary key references public.profiles(id) on delete cascade,
+  cid uuid not null references public.clubs(id) on delete cascade,
+  role text not null default 'member',
+  joined_at timestamptz not null default now());
+create index if not exists club_members_cid on public.club_members(cid);
+create table if not exists public.club_msgs (
+  id bigserial primary key,
+  cid uuid not null references public.clubs(id) on delete cascade,
+  uid uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (length(body) between 1 and 500),
+  at timestamptz not null default now());
+create index if not exists club_msgs_cid on public.club_msgs(cid, id desc);
+alter table public.clubs enable row level security;
+alter table public.club_members enable row level security;
+alter table public.club_msgs enable row level security;
+drop policy if exists clubs_read on public.clubs;
+create policy clubs_read on public.clubs for select using (true);
+drop policy if exists cm_read on public.club_members;
+create policy cm_read on public.club_members for select using (true);
+drop policy if exists cmsg_read on public.club_msgs;
+create policy cmsg_read on public.club_msgs for select to authenticated using (exists (select 1 from public.club_members m where m.uid = auth.uid() and m.cid = club_msgs.cid) or public.is_admin());
+grant select on public.clubs, public.club_members to anon, authenticated;
+grant select on public.club_msgs to authenticated;
+
+create or replace function public.club_create(p_name text, p_tag text, p_emblem text, p_descr text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); c uuid; n text := btrim(coalesce(p_name,'')); tg text := upper(btrim(coalesce(p_tag,'')));
+begin
+  if exists (select 1 from public.club_members where uid = u) then raise exception 'Siz allaqachon klubdasiz'; end if;
+  if length(n) < 3 or length(n) > 30 then raise exception 'Klub nomi 3-30 belgi bo''lsin'; end if;
+  if tg !~ '^[A-Z0-9]{2,5}$' then raise exception 'Teg 2-5 ta lotin harf yoki raqam bo''lsin'; end if;
+  if exists (select 1 from public.clubs where lower(name) = lower(n) or tag = tg) then raise exception 'Bu nom yoki teg band'; end if;
+  if (select coins from public.profiles where id = u) < 100 then raise exception 'Klub ochish uchun 100 tanga kerak'; end if;
+  update public.profiles set coins = coins - 100 where id = u;
+  insert into public.clubs (name, tag, emblem, descr, owner) values (n, tg, coalesce(nullif(p_emblem,''),'a1'), left(coalesce(p_descr,''),300), u) returning id into c;
+  insert into public.club_members (uid, cid, role) values (u, c, 'owner');
+  return c;
+end $$;
+
+create or replace function public.club_join(p_cid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user();
+begin
+  if exists (select 1 from public.club_members where uid = u) then raise exception 'Avval hozirgi klubingizdan chiqing'; end if;
+  if not exists (select 1 from public.clubs where id = p_cid) then raise exception 'Klub topilmadi'; end if;
+  if (select count(*) from public.club_members where cid = p_cid) >= 50 then raise exception 'Klub to''la (50 kishi)'; end if;
+  insert into public.club_members (uid, cid) values (u, p_cid);
+end $$;
+
+create or replace function public.club_leave() returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); m public.club_members; nx uuid;
+begin
+  select * into m from public.club_members where uid = u;
+  if m.uid is null then return; end if;
+  delete from public.club_members where uid = u;
+  if m.role = 'owner' then
+    select uid into nx from public.club_members where cid = m.cid order by joined_at limit 1;
+    if nx is null then delete from public.clubs where id = m.cid;
+    else update public.club_members set role = 'owner' where uid = nx; update public.clubs set owner = nx where id = m.cid; end if;
+  end if;
+end $$;
+
+create or replace function public.club_kick(p_uid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); c uuid;
+begin
+  select cid into c from public.club_members where uid = u and role = 'owner';
+  if c is null and not public.is_admin() then raise exception 'Faqat klub egasi'; end if;
+  if p_uid = u then raise exception 'O''zingizni chiqara olmaysiz'; end if;
+  delete from public.club_members where uid = p_uid and (cid = c or public.is_admin()) and role <> 'owner';
+end $$;
+
+create or replace function public.club_edit(p_descr text, p_emblem text) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); c uuid;
+begin
+  select cid into c from public.club_members where uid = u and role = 'owner';
+  if c is null then raise exception 'Faqat klub egasi'; end if;
+  update public.clubs set descr = left(coalesce(p_descr,''),300), emblem = coalesce(nullif(p_emblem,''), emblem) where id = c;
+end $$;
+
+create or replace function public.admin_club_delete(p_cid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Faqat admin'; end if;
+  delete from public.clubs where id = p_cid;
+end $$;
+
+create or replace function public.club_say(p_body text) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public._need_user(); c uuid; b text := btrim(coalesce(p_body,''));
+begin
+  select cid into c from public.club_members where uid = u;
+  if c is null then raise exception 'Siz klubda emassiz'; end if;
+  if b = '' then return; end if;
+  if exists (select 1 from public.club_msgs where uid = u and at > now() - interval '2 seconds') then raise exception 'Biroz sekinroq'; end if;
+  insert into public.club_msgs (cid, uid, body) values (c, u, left(b, 500));
+end $$;
+
+create or replace function public.club_list() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(x order by x.power desc, x.members desc), '[]'::json) from (
+    select c.id, c.name, c.tag, c.emblem, c.descr, count(m.uid)::int as members,
+      coalesce((select round(avg(r))::int from (select p.rating as r from public.club_members m2 join public.profiles p on p.id = m2.uid where m2.cid = c.id order by p.rating desc limit 5) t), 0) as power,
+      coalesce((select sum(tp.score)::int from public.tournament_players tp join public.tournaments tt on tt.id = tp.tid join public.club_members m3 on m3.uid = tp.uid where tt.team and m3.cid = c.id), 0) as pts
+    from public.clubs c left join public.club_members m on m.cid = c.id group by c.id) x $$;
+
+create or replace function public.club_tour_table(p_tid uuid) returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(x order by x.score desc, x.players desc), '[]'::json) from (
+    select c.id, c.name, c.tag, c.emblem, count(*)::int as players,
+      (select coalesce(sum(s),0)::int from (select tp2.score as s from public.tournament_players tp2 join public.club_members m2 on m2.uid = tp2.uid where tp2.tid = p_tid and m2.cid = c.id order by tp2.score desc limit 5) t) as score
+    from public.tournament_players tp join public.club_members m on m.uid = tp.uid join public.clubs c on c.id = m.cid
+    where tp.tid = p_tid group by c.id) x $$;
+
+create or replace function public.admin_set_tour_team(p_tid uuid, p_on boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Faqat admin'; end if;
+  update public.tournaments set team = p_on where id = p_tid and stage = 'arena';
+end $$;
+grant execute on function public.club_create(text,text,text,text), public.club_join(uuid), public.club_leave(), public.club_kick(uuid), public.club_edit(text,text), public.admin_club_delete(uuid), public.club_say(text), public.admin_set_tour_team(uuid,boolean) to authenticated;
+grant execute on function public.club_list(), public.club_tour_table(uuid) to anon, authenticated;
 
 -- PostgREST yangi funksiyalarni ko'rishi uchun
 notify pgrst, 'reload schema';

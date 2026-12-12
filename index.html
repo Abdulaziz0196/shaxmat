@@ -7,13 +7,13 @@
 <meta name="description" content="Global Chess: onlayn shaxmat. Butun dunyo bilan o'ynang, turnirlarda qatnashing, masalalar yeching va reytingda ko'tariling.">
 <meta name="theme-color" content="#0b0d12">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png?v=29">
-<link rel="apple-touch-icon" href="icon-192.png?v=29">
+<link rel="icon" href="icon-192.png?v=30">
+<link rel="apple-touch-icon" href="icon-192.png?v=30">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="vendor/fonts.css?v=29">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="vendor/fonts.css?v=30">
+<link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -160,7 +160,7 @@
   <!-- Reyting -->
   <section class="view" id="v-top" hidden>
     <h1 class="ph" data-i="ranking">Reyting</h1>
-    <div class="seg" id="topSeg"><button data-s="g" class="on" data-i="global">Global</button><button data-s="c" data-i="myCountry">Davlatim</button><button data-s="p" data-i="puzzlers">Masalachilar</button></div>
+    <div class="seg" id="topSeg"><button data-s="g" class="on" data-i="global">Global</button><button data-s="c" data-i="myCountry">Davlatim</button><button data-s="p" data-i="puzzlers">Masalachilar</button><button data-s="k">Klublar</button></div>
     <div class="podium" id="podium"></div>
     <div class="card list" id="topList"></div>
   </section>
@@ -205,6 +205,15 @@
     <div class="seg" id="pzSeg"></div>
     <div id="pzBox"></div>
   </section>
+
+  <!-- Klublar -->
+  <section class="view" id="v-clubs" hidden>
+    <h1 class="ph">Klublar</h1>
+    <div id="myClub"></div>
+    <div class="sbox" style="margin:10px 0"><svg><use href="#i-search"/></svg><input id="clQ" placeholder="Klub qidirish" autocomplete="off"></div>
+    <div id="clubList" class="clg"></div>
+  </section>
+  <section class="view" id="v-club" hidden><div id="clubBox"></div></section>
 
   <!-- Darslar -->
   <section class="view" id="v-learn" hidden>
@@ -324,10 +333,10 @@
 <script src="vendor/chess.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/webauthn.js"></script>
-<script src="config.js?v=29"></script>
-<script src="puzzles.js?v=29"></script>
-<script src="lessons.js?v=29"></script>
-<script src="i18n.js?v=29"></script>
-<script src="app.js?v=29"></script>
+<script src="config.js?v=30"></script>
+<script src="puzzles.js?v=30"></script>
+<script src="lessons.js?v=30"></script>
+<script src="i18n.js?v=30"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
