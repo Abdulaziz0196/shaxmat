@@ -7,13 +7,13 @@
 <meta name="description" content="Global Chess: onlayn shaxmat. Butun dunyo bilan o'ynang, turnirlarda qatnashing, masalalar yeching va reytingda ko'tariling.">
 <meta name="theme-color" content="#0b0d12">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png?v=16">
-<link rel="apple-touch-icon" href="icon-192.png?v=16">
+<link rel="icon" href="icon-192.png?v=17">
+<link rel="apple-touch-icon" href="icon-192.png?v=17">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="vendor/fonts.css?v=16">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="vendor/fonts.css?v=17">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -244,6 +244,11 @@
           <button class="btn tip" id="hintBtn" data-i="hint">Maslahat</button>
           <p class="say" id="hintTxt"></p>
         </div>
+        <div class="card" id="watchCard" hidden>
+          <h3 class="hic"><svg><use href="#i-pulse"/></svg><span>Jonli tahlil</span><em>admin</em></h3>
+          <p class="mute" style="font-size:12px">Faqat admin ko'radi. O'yinchilar va boshqa tomoshabinlarga ko'rinmaydi.</p>
+          <div id="watchBox"></div>
+        </div>
         <div class="card" id="voteCard" hidden>
           <h3>Kim yutadi?</h3>
           <div class="vbar"><i id="vW"></i></div>
@@ -290,9 +295,9 @@
 <script src="vendor/chess.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/webauthn.js"></script>
-<script src="config.js?v=16"></script>
-<script src="puzzles.js?v=16"></script>
-<script src="i18n.js?v=16"></script>
-<script src="app.js?v=16"></script>
+<script src="config.js?v=17"></script>
+<script src="puzzles.js?v=17"></script>
+<script src="i18n.js?v=17"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

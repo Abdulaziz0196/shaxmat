@@ -378,3 +378,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 @keyframes lp{70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
 .olive{display:flex;align-items:center;gap:8px}.olive b{font-size:30px;line-height:1;font-variant-numeric:tabular-nums}
 .li mark{background:rgba(212,175,55,.35);color:inherit;border-radius:3px}
+
+.wtop{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 10px}.wtop>div{background:var(--bg2);border:1px solid var(--line2);border-radius:12px;padding:8px 10px;display:grid;gap:2px}
+.wtop small{font-size:11px}.wev,.wbm{font-size:22px;font-variant-numeric:tabular-nums}.wbm{color:#22c55e}
+.wdot{width:10px;height:10px;border-radius:50%;flex:none}

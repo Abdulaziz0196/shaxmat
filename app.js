@@ -81,7 +81,7 @@ function analyze(fen,o){
     return new Promise(res=>{
       const lines=[];
       cur=l=>{
-        if(l.startsWith('info')&&l.includes(' pv ')){const m=l.match(/ multipv (\d+)/),sc=l.match(/ score (cp|mate) (-?\d+)/);if(sc&&!/bound/.test(l)){const i=m?+m[1]-1:0;lines[i]={cp:sc[1]==='cp'?+sc[2]:null,mate:sc[1]==='mate'?+sc[2]:null,pv:l.split(' pv ')[1].trim().split(' ')}}}
+        if(l.startsWith('info')&&l.includes(' pv ')){const m=l.match(/ multipv (\d+)/),sc=l.match(/ score (cp|mate) (-?\d+)/);if(sc&&!/bound/.test(l)){const i=m?+m[1]-1:0;const dp=l.match(/ depth (\d+)/);lines[i]={d:dp?+dp[1]:0,cp:sc[1]==='cp'?+sc[2]:null,mate:sc[1]==='mate'?+sc[2]:null,pv:l.split(' pv ')[1].trim().split(' ')}}}
         else if(l.startsWith('bestmove')){cur=null;res({best:l.split(' ')[1],lines:lines.filter(Boolean)})}
       };
       W.postMessage('setoption name MultiPV value '+o.multipv);W.postMessage('setoption name Skill Level value '+o.skill);
@@ -615,7 +615,7 @@ function loadSettings(){
 let GS=null,pollT=null,tickT=null,chan=null;
 const opp=c=>c==='w'?'b':'w';
 function newGS(kind){return{kind,id:null,g:null,chess:new Chess(),me:null,flip:false,sel:null,view:null,arrows:[],hl:[],nm:{},sending:false,busy:false,over:false,anchor:null,claimT:0,showEnd:false,verified:null,lvl:1,hint:'',rs:null,ana:null}}
-function stopGame(){['gcCard','voteCard','adBar'].forEach(x=>{const e=$('#'+x);if(e)e.hidden=true});clearInterval(pollT);clearInterval(tickT);pollT=tickT=null;if(chan&&sb){try{sb.removeChannel(chan)}catch(e){}}chan=null;GS=null;$('#endOv').hidden=true;$('#promoOv').hidden=true;$('#anaCard').hidden=true;$('#anaBox').innerHTML=''}
+function stopGame(){['gcCard','voteCard','adBar','watchCard'].forEach(x=>{const e=$('#'+x);if(e)e.hidden=true});clearInterval(pollT);clearInterval(tickT);pollT=tickT=null;if(chan&&sb){try{sb.removeChannel(chan)}catch(e){}}chan=null;GS=null;$('#endOv').hidden=true;$('#promoOv').hidden=true;$('#anaCard').hidden=true;$('#anaBox').innerHTML=''}
 function setupBoard(){boardVars($('#bx'),ME?ME.board:'classic')}
 async function syncSkew(){try{const t0=Date.now();const ms=await rpc('now_ms');skew=Number(ms)-(t0+Date.now())/2}catch(e){}}
 /* ---------- o'yin chati, ovoz berish, reklama ---------- */
@@ -782,23 +782,44 @@ function playerRow(c){
   return`${avHtml(p,'sm')}<div class="pi"><b>${p&&p.country?flag(p.country)+' ':''}${link}</b><small>${esc(sub)} <span class="cap">${GS.kind==='puzzle'?'':caps}</span>${diff>0&&GS.kind!=='puzzle'?` +${diff}`:''}</small></div><span class="clk" id="clk-${c}" hidden></span>`;
 }
 function status(x,s,think){const e=$('#status');e.textContent=x;e.className=think?'think':'';$('#sub').textContent=s||''}
-function updEval(on){
+function updEval(on,noCalc){
   const bar=$('#evb');if(!bar)return;bar.hidden=!on;if(!on)return;
   const my=GS,fen=my.chess.fen(),paint=()=>{const e=my.ev;if(!e||my!==GS)return;const top=bottomColor()==='b';const w=$('#evbW');w.style.height=e.pct+'%';w.style.top=top?'0':'';w.style.bottom=top?'':'0';$('#evbT').textContent=e.txt;$('#evbT').className=e.pct>=50?(top?'tp':'bt'):(top?'bt':'tp')};
-  paint();if(my.evFen===fen)return;my.evFen=fen;
+  paint();if(noCalc||my.evFen===fen)return;my.evFen=fen;
   const g=new Chess(fen);if(g.in_checkmate()){my.ev={pct:g.turn()==='w'?0:100,txt:'#'};paint();return}if(g.game_over()){my.ev={pct:50,txt:'½'};paint();return}
   analyze(fen,{multipv:1,skill:20,t:350}).then(an=>{if(my!==GS||my.chess.fen()!==fen||!an.lines.length)return;const l=an.lines[0],sg=g.turn()==='w'?1:-1;
     let pct,txt;if(l.mate!=null){const m=l.mate*sg;pct=m>0?100:0;txt='M'+Math.abs(l.mate)}else{const cp=l.cp*sg;pct=Math.round(50+50*(2/(1+Math.exp(-0.004*cp))-1));txt=(Math.abs(cp)/100).toFixed(1)}
     my.ev={pct:Math.max(3,Math.min(97,pct)),txt};paint()}).catch(()=>{});
 }
 function autoOn(){return SET.autoHint!==false}
+// Admin kuzatuvchi sifatida: jonli o'yinni real vaqtda tahlil qilish (o'zi o'ynayotgan o'yinda emas)
+function canWatch(){const g=GS&&GS.g;return !!(GS&&ME&&ME.is_admin&&GS.kind==='live'&&g&&g.status==='active'&&!GS.me&&g.white!==ME.id&&g.black!==ME.id)}
+const evOf=(l,turn)=>{const sg=turn==='w'?1:-1;if(l.mate!=null){const m=l.mate*sg;return{pct:m>0?97:3,txt:'M'+Math.abs(l.mate),s:(m>0?'+':'-')+'M'+Math.abs(l.mate)}}const cp=l.cp*sg;return{pct:Math.max(3,Math.min(97,Math.round(50+50*(2/(1+Math.exp(-0.004*cp))-1)))),txt:(Math.abs(cp)/100).toFixed(1),s:(cp>=0?'+':'')+(cp/100).toFixed(2)}};
+function watchAna(){
+  const my=GS,ch=pos(),fen=ch.fen();if(my.wFen===fen)return;my.wFen=fen;my.arrows=[];
+  if(ch.in_checkmate()){my.ev={pct:ch.turn()==='w'?0:100,txt:'#'};my.wInfo={fen,mate:true};return}
+  if(ch.game_over()){my.ev={pct:50,txt:'½'};my.wInfo={fen,draw:true};return}
+  my.wInfo={fen,busy:true};
+  analyze(fen,{multipv:3,skill:20,t:1200}).then(an=>{if(my!==GS||my.wFen!==fen||!an.lines.length||!canWatch())return;
+    const turn=ch.turn(),cols=['#22c55e','#38bdf8','#94a3b8'];
+    my.arrows=an.lines.slice(0,3).map((l,i)=>({...U(l.pv[0]),c:cols[i],w:i?.13:.22,o:i?.55:.92}));
+    my.ev=evOf(an.lines[0],turn);my.wInfo={fen,turn,lines:an.lines.map(l=>({e:evOf(l,turn).s,pv:pvSan(fen,l.pv,6),d:l.d}))};render()}).catch(()=>{});
+}
+function renderWatch(on){const c=$('#watchCard');if(!c)return;c.hidden=!on;if(!on)return;const w=GS.wInfo;const b=$('#watchBox');
+  if(!w){b.innerHTML='';return}
+  if(w.mate||w.draw){b.innerHTML=`<p class="say">${w.mate?'Mat.':'Durang pozitsiya.'}</p>`;return}
+  if(w.busy||!w.lines){b.innerHTML='<p class="mute think">Stockfish hisoblayapti...</p>';return}
+  const l=w.lines[0];
+  b.innerHTML=`<div class="wtop"><div><small class="mute">Baho (oq nuqtai nazaridan)</small><b class="wev">${esc(l.e)}</b></div><div><small class="mute">Eng yaxshi yurish (${w.turn==='w'?'oq':'qora'})</small><b class="wbm">${esc(l.pv[0]||'')}</b></div></div>
+   <div class="list">${w.lines.map((x,i)=>`<div class="li"><span class="wdot" style="background:${['#22c55e','#38bdf8','#94a3b8'][i]}"></span><div class="grow"><b>${esc(x.pv[0]||'')}</b> <small style="display:inline">${esc(x.e)}</small><small>${esc(x.pv.slice(1).join(' '))}</small></div></div>`).join('')}</div>
+   <small class="mute">Stockfish · chuqurlik ${l.d||'?'} · har yurishdan keyin yangilanadi</small>`}
 function canAdvise(){const g=GS&&GS.g;return !!(GS&&ME&&ME.is_admin&&(GS.kind==='practice'||(GS.kind==='live'&&g&&!g.rated&&GS.me&&g.status==='active')))}
 function render(){
   if(!GS)return;
   const g=GS.g,b=bottomColor();
   $('#topP').innerHTML=playerRow(opp(b));$('#botP').innerHTML=playerRow(b);
   drawBoard();renderMoves();renderStatus();renderCtl();renderEnd();
-  const canAdv=canAdvise();updEval(canAdv);
+  const canAdv=canAdvise(),cw=canWatch();if(cw)watchAna();else if(GS.wFen){GS.wFen=null;GS.wInfo=null;GS.arrows=[]}updEval(canAdv||cw,cw);renderWatch(cw);
   $('#advCard').hidden=!canAdv;$('#hintTxt').textContent=GS.hint||'';
   if(canAdv&&autoOn()&&!GS.over&&!GS.busy&&GS.view==null&&GS.chess.turn()===GS.me){const f=GS.chess.fen();if(GS.hintFen!==f){GS.hintFen=f;setTimeout(()=>{if(GS&&GS.chess.fen()===f&&!GS.busy){hintAuto=true;$('#hintBtn').click()}},250)}}
   $('#drawBanner').hidden=!(GS.kind==='live'&&g&&g.status==='active'&&g.draw_by&&GS.me&&g.draw_by!==ME.id);
@@ -1100,7 +1121,7 @@ async function admGames(B){
   const [rep,rec]=await Promise.all([sb.from('games').select(sel).eq('reported',true).order('updated_at',{ascending:false}).limit(30),sb.from('games').select(sel).in('status',['finished','void','active']).order('updated_at',{ascending:false}).limit(40)]);
   const all=[...(rep.data||[]),...(rec.data||[])];const nm=await names(all.flatMap(g=>[g.white,g.black]));
   const row=g=>`<div class="li"><div class="grow"><b>${esc((nm[g.white]||{}).username||'?')}</b> – <b>${esc((nm[g.black]||{}).username||'?')}</b> <span class="tag${g.status==='active'?' live':''}">${esc(g.status==='active'?'davom etmoqda':g.result||g.status)}</span>${g.tid?' <span class="tag gold">turnir</span>':''}<small>${esc(REASON[g.reason]||'')} · ${g.rated?'reytingli':"do'stona"} · ${esc(TCS[g.tc].n)} · ${g.moves.length} yurish · ${ago(g.updated_at)}</small></div>
-    <div class="row"><a class="btn line sm" href="#/g/${g.id}">Ko'rish</a>${g.status!=='active'&&g.moves.length?`<a class="btn gold sm" href="#/g/${g.id}?ana">Tahlil</a>`:''}${g.status==='finished'?`<button class="btn red sm" data-vg="${g.id}">Bekor qilish</button>`:''}${g.reported?`<button class="btn line sm" data-dg="${g.id}">Shikoyatni yopish</button>`:''}</div></div>`;
+    <div class="row"><a class="btn line sm" href="#/g/${g.id}">Ko'rish</a>${g.status==='active'?`<a class="btn gold sm" href="#/g/${g.id}">Jonli tahlil</a>`:''}${g.status!=='active'&&g.moves.length?`<a class="btn gold sm" href="#/g/${g.id}?ana">Tahlil</a>`:''}${g.status==='finished'?`<button class="btn red sm" data-vg="${g.id}">Bekor qilish</button>`:''}${g.reported?`<button class="btn line sm" data-dg="${g.id}">Shikoyatni yopish</button>`:''}</div></div>`;
   B.innerHTML=`<h3>Shikoyatlar</h3><div class="card list">${(rep.data||[]).length?rep.data.map(row).join(''):'<p class="mute">Shikoyat yo\'q.</p>'}</div>
     <p class="mute">"Bekor qilish" o'yinni hisobdan chiqaradi va ikkala o'yinchining reytingini qaytaradi.</p>
     <h3 style="margin-top:14px">So'nggi o'yinlar</h3><div class="card list">${(rec.data||[]).map(row).join('')}</div>`;
