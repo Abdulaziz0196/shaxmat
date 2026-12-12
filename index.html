@@ -148,20 +148,20 @@ body.guest #evalbar{visibility:hidden}
 </aside>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
-/* GitHub Pages versiyasi uchun: Claude API kaliti va PeerJS orqali onlayn o'yin */
+/* GitHub Pages versiyasi: Claude API kaliti (ixtiyoriy) va MQTT orqali onlayn o'yin */
 window.SHX_STATIC=true;
 (function(){
 const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
 let uid=LS('shx-uid');if(!uid){uid='u'+Math.random().toString(36).slice(2,10);LS('shx-uid',uid)}
-const m=location.hash.match(/^#xona=([a-z0-9]{4,12})$/i);
-const guest=!!m;
-let code=guest?m[1].toLowerCase():LS('shx-room');
-if(!code){code=Math.random().toString(36).slice(2,8);LS('shx-room',code)}
+const hm=location.hash.match(/^#xona=([a-z0-9]{4,12})$/i);
+const guest=!!hm;
+let code=guest?hm[1].toLowerCase():LS('shx-room');
+if(!code){code=Math.random().toString(36).slice(2,10);LS('shx-room',code)}
 window.SHX_LINK=()=>location.origin+location.pathname+'#xona='+code;
 
-/* Claude: foydalanuvchining o'z API kaliti bilan (ixtiyoriy) */
+/* Claude: foydalanuvchining o'z API kaliti bilan */
 const sample=async(input,opts)=>{
   opts=opts||{};const key=LS('shx-key');if(!key)throw{code:'no_key'};
   const messages=typeof input==='string'?[{role:'user',content:input}]:input;
@@ -176,47 +176,56 @@ const sample=async(input,opts)=>{
 };
 sample.hasKey=()=>!!LS('shx-key');
 
-/* Onlayn: ikki qurilma to'g'ridan-to'g'ri (WebRTC, PeerJS) */
-let doc=null,conn=null,peer=null,started=false;const subs=[];
+/* Onlayn: ommaviy MQTT broker orqali (NAT muammosi yo'q, o'yin holati broker'da saqlanadi) */
+const URLS=window.SHX_MQTT_URLS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const topic='shaxmat-v1/'+code+'/doc';
+let doc=null,cli=null,up=false,dirty=false,started=false,idx=0;const subs=[];
 const snap=()=>({id:'main',exists:!!doc,data:()=>doc,metadata:{fromCache:false,hasPendingWrites:false}});
 const notify=()=>setTimeout(()=>subs.forEach(f=>f(snap())),0);
 const keep=()=>{if(!guest)LS('shx-doc',JSON.stringify(doc))};
-const send=()=>{if(conn&&conn.open&&doc)conn.send({t:'doc',doc})};
-function onData(d){if(d&&d.t==='doc'&&d.doc&&typeof d.doc==='object'&&!Array.isArray(d.doc)){doc=d.doc;keep();notify()}}
-function wire(c){conn=c;c.on('open',()=>{if(!guest)send()});c.on('data',onData);
-  c.on('close',()=>{if(conn===c)conn=null;if(guest)setTimeout(connect,3000)});c.on('error',()=>{})}
-function connect(){if(!peer||peer.destroyed||(conn&&conn.open))return;wire(peer.connect('shx-'+code,{reliable:true}))}
-function start(){
-  if(started||typeof Peer!=='function')return;started=true;
-  const o=window.SHX_PEER_OPTS||{};
-  if(guest){peer=new Peer(o);peer.on('open',connect)}
-  else{peer=new Peer('shx-'+code,o);peer.on('connection',c=>{if(conn&&conn!==c)try{conn.close()}catch(e){}wire(c)})}
-  peer.on('error',e=>{
-    if(e.type==='unavailable-id'){try{peer.destroy()}catch(x){}started=false;setTimeout(start,4000)}
-    else if(e.type==='peer-unavailable'&&guest){conn=null;setTimeout(connect,3000)}});
-  peer.on('disconnected',()=>{try{if(!peer.destroyed)peer.reconnect()}catch(x){}});
+const valid=d=>d&&typeof d==='object'&&!Array.isArray(d)&&Array.isArray(d.moves);
+function publish(){if(cli&&up&&doc){cli.publish(topic,JSON.stringify(doc),{retain:true,qos:1});dirty=false}else dirty=true}
+function incoming(d){
+  if(!valid(d))return;
+  if(doc){const a=+d.n||1,b=+doc.n||1;if(a<b||(a===b&&d.moves.length<doc.moves.length))return}
+  if(doc&&JSON.stringify(doc)===JSON.stringify(d))return;
+  doc=d;keep();notify();
 }
+function open(){
+  if(typeof mqtt==='undefined'||!mqtt.connect)return;
+  const url=URLS[idx%URLS.length];let ok=false;
+  const c=mqtt.connect(url,{clientId:'shx_'+Math.random().toString(36).slice(2,12),reconnectPeriod:0,connectTimeout:8000,clean:true,keepalive:30});
+  cli=c;
+  c.on('connect',()=>{ok=true;up=true;c.subscribe(topic,{qos:1});if(!guest&&doc&&!gotRemote)setTimeout(()=>{if(!gotRemote)publish()},2500);else if(dirty)publish()});
+  c.on('message',(t,buf)=>{try{gotRemote=true;incoming(JSON.parse(buf.toString()))}catch(e){}});
+  const again=()=>{if(cli!==c)return;up=false;try{c.end(true)}catch(e){}if(!ok)idx++;setTimeout(open,ok?1500:800)};
+  c.on('close',again);c.on('error',()=>{});
+}
+let gotRemote=false;
 const ref={
-  set:async d=>{doc=JSON.parse(JSON.stringify(d));keep();notify();send()},
+  set:async d=>{doc=JSON.parse(JSON.stringify(d));keep();notify();publish()},
   get:async()=>snap(),
   onSnapshot:(f)=>{subs.push(f);
-    if(!guest){try{doc=JSON.parse(LS('shx-doc')||'null')}catch(e){doc=null}notify()}
-    start();return()=>{}}
+    if(!guest){try{const l=JSON.parse(LS('shx-doc')||'null');if(valid(l))doc=l}catch(e){}if(doc)notify()}
+    if(!started){started=true;open();
+      if(!guest)setTimeout(()=>{if(!doc&&!gotRemote)notify()},3500);
+      else setTimeout(()=>{if(!doc){const s=document.querySelector('#sub');if(s)s.textContent="Xona topilmadi. Akangiz avval o'z sahifasida \"Akam bilan onlayn\" ni ochib turishi kerak, keyin havolani qayta oching."}},15000)}
+    return()=>{}}
 };
 const db={doc:()=>ref};
 const user={isOwner:async()=>!guest,id:async()=>uid,profiles:async()=>({})};
 window.claude={use:async n=>n==='sample'?sample:n==='user'?user:n==='db'?db:null};
 
-/* API kaliti maydoni */
-addEventListener('DOMContentLoaded',()=>{
-  const set=document.querySelector('.set');if(!set)return;
-  const l=document.createElement('label');l.style.gridColumn='1/-1';
-  l.innerHTML='Claude API kaliti (ixtiyoriy, Claude Opus izoh va tushuntirishlari uchun)<div class="row"><input id="keyInp" type="password" autocomplete="off" placeholder="sk-ant-..." style="flex:1 1 200px;min-height:44px;font:16px Inter,sans-serif;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--btn);color:var(--ink)"><button id="keyBtn" type="button">Saqlash</button></div><span>Kalit faqat shu brauzerda saqlanadi. Kalitsiz ham o\'yin to\'liq ishlaydi.</span>';
-  set.append(l);
+/* API kaliti maydoni: maslahatchi kartasida (ikkala rejimda ko'rinadi) */
+const card=document.querySelector('.card.own-only');
+if(card&&!guest){
+  const l=document.createElement('div');l.style.cssText='margin-top:12px;display:grid;gap:6px;font-size:13px;color:var(--mute)';
+  l.innerHTML='<span>Claude Opus tushuntirishlari uchun API kalitingiz (ixtiyoriy)</span><div class="row"><input id="keyInp" type="password" autocomplete="off" placeholder="sk-ant-..." style="flex:1 1 180px;min-height:44px;font:16px Inter,sans-serif;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--btn);color:var(--ink)"><button id="keyBtn" type="button">Saqlash</button></div><span>Kalit faqat shu brauzerda saqlanadi. Kalitsiz ham maslahatchi eng yaxshi yurishni va oddiy tushuntirishni beradi.</span>';
+  card.append(l);
   const inp=l.querySelector('#keyInp'),btn=l.querySelector('#keyBtn');
-  if(LS('shx-key'))inp.value='••••••••';
-  btn.onclick=()=>{const v=inp.value.trim();if(v.startsWith('sk-')){LS('shx-key',v);inp.value='••••••••';btn.textContent='Saqlandi'}else if(!v){LS('shx-key',null);btn.textContent='O\'chirildi'}if(window.SHX_BADGE)window.SHX_BADGE()};
-});
+  if(LS('shx-key')){inp.value='••••••••';btn.textContent='Saqlangan'}
+  btn.onclick=()=>{const v=inp.value.trim();if(v.startsWith('sk-')){LS('shx-key',v);inp.value='••••••••';btn.textContent='Saqlandi'}else if(!v){LS('shx-key',null);btn.textContent="O'chirildi"}else btn.textContent='Kalit sk- bilan boshlanadi';if(window.SHX_BADGE)window.SHX_BADGE()};
+}
 })();
 </script>
 <script>
@@ -295,10 +304,11 @@ function lineTxt(fen,an){return an.lines.map((l,i)=>{const s=pvSan(fen,l.pv,6);r
 /* ---------- Claude (sample) ---------- */
 (async()=>{try{if(window.claude&&claude.use){const s=await claude.use('sample');if(s){SMP=s;}}}catch(e){}badge()})();
 setTimeout(badge,4000);
-function badge(){$('#aiBadge').textContent=SMP&&(!SMP.hasKey||SMP.hasKey())?'Claude Opus':'faqat dvigatel'}
+const aiOn=()=>!!SMP&&(!SMP.hasKey||SMP.hasKey());
+function badge(){$('#aiBadge').textContent=aiOn()?'Claude Opus':'faqat dvigatel'}
 window.SHX_BADGE=badge;
 async function ask(input,onText,ms){
-  if(!SMP||Date.now()<aiOff)return null;
+  if(!aiOn()||Date.now()<aiOff)return null;
   const ac=new AbortController();const t=setTimeout(()=>ac.abort(),ms||40000);
   try{const r=await SMP(input,{model:'claude-opus-5-5',effort:'low',modelTier:'default',signal:ac.signal,cache:false,onText:onText?(x=>onText(x.text)):undefined});return r.text}
   catch(e){if(e&&e.code==='not_granted'){SMP=null;badge()}else if(e&&e.code==='rate_limited')aiOff=Date.now()+60000;return null}
@@ -430,7 +440,7 @@ async function claudeTurn(um,pre){
   let choice=an.best,say=null;
   const cands=[...new Set([an.best,...an.lines.map(l=>l.pv[0])])];
   const g2=new Chess(fen);const sanOf=u=>{const m=g2.move(U(u));if(m)g2.undo();return m?m.san:null};
-  if(SMP&&S.talk){
+  if(aiOn()&&S.talk){
     $('#claudeSay').textContent='';$('#claudeSay').className='say think';
     const free=S.level>=2;
     const prompt=`You are Claude, playing a real game of chess against the user, and you genuinely want to win. You play ${clr(G.turn())}.
@@ -491,7 +501,9 @@ async function hint(auto){
   const s=an.lines.map(l=>pvSan(fen,l.pv,1)[0]);
   const base=`Eng yaxshi yurish: ${s[0]} (siz uchun baho ${fmtU(an.lines[0])}).`+(s.length>1?` Boshqa variantlar: ${s.slice(1).join(', ')}.`:'');
   ht.className='say';ht.textContent=base;
-  if(!SMP){renderSide();return}
+  const own=explain(fen,an.lines[0].pv[0],an);
+  const withOwn=own?base+'\n\n'+own:base;
+  if(!aiOn()){ht.textContent=withOwn;renderSide();return}
   const prompt=`You are a friendly, encouraging chess coach. The user plays ${clr(me)} against ${mode==='ai'?'Claude':'a human opponent (their older brother)'} and it is the user's move. Write in Uzbek (Latin script).
 Position (FEN): ${fen}
 Moves so far: ${movesTxt()}
@@ -502,10 +514,30 @@ In ${auto?'2':'3-4'} short sentences: name the best move (${s[0]}) and explain s
   ht.textContent=base+'\n\n';ht.classList.add('think');
   const txt=await ask(prompt,t=>{if(id===gid&&G.fen()===fen){ht.classList.remove('think');ht.textContent=base+'\n\n'+t}},40000);
   ht.classList.remove('think');
-  if(!txt&&id===gid)ht.textContent=base;
+  if(!txt&&id===gid)ht.textContent=withOwn;
   renderSide();
 }
 function fmtU(l){return fmt(l)}
+const ACC2={p:'piyodani',n:'otni',b:'filni',r:'ruhni',q:'farzinni'};
+function explain(fen,u,an){
+  const g=new Chess(fen);const m=g.move(U(u));if(!m)return'';
+  const p=[];
+  if(m.flags.includes('k')||m.flags.includes('q'))p.push("Rokirovka: shohingiz xavfsiz joyga o'tadi, ruh esa o'yinga kiradi.");
+  else{
+    p.push(`${NAME[m.piece][0].toUpperCase()+NAME[m.piece].slice(1)} ${m.from}dan ${m.to}ga yuradi.`);
+    if(m.captured)p.push(`Bu yurish bilan rakibning ${ACC2[m.captured]} olasiz.`);
+    if(m.promotion)p.push("Piyoda yangi donaga aylanadi.");
+    if(!m.captured&&m.piece==='p'&&['d4','e4','d5','e5'].includes(m.to))p.push("Markazni egallaydi, bu o'yinning boshida muhim.");
+    if(!m.captured&&(m.piece==='n'||m.piece==='b')&&(m.from[1]==='1'||m.from[1]==='8'))p.push("Donangizni o'yinga olib chiqadi, bu rivojlantirish deyiladi.");
+  }
+  if(g.in_checkmate())p.push("Bu mat, o'yin yutildi!");else if(g.in_check())p.push("Rakib shohiga shox beradi.");
+  const l=an.lines[0];
+  if(l){
+    if(l.mate!=null)p.push(l.mate>0?`Mat topilgan: ${l.mate} yurishda mat qilish mumkin.`:`Ehtiyot bo'ling, rakibda ${-l.mate} yurishlik mat xavfi bor.`);
+    else{const c=l.cp;p.push(c>300?"Sizda katta ustunlik bor, ehtiyotkor davom eting.":c>100?"Siz biroz ustunsiz.":c>-100?"Pozitsiya taxminan teng.":c>-300?"Pozitsiya biroz qiyin, himoyaga e'tibor bering.":"Qiyin vaziyat, eng avval o'z donalaringizni himoya qiling.")}
+  }
+  return p.join(' ');
+}
 function checkEnd(){
   if(!G.game_over())return false;
   ended=true;busy=false;gid++;
@@ -518,7 +550,7 @@ function checkEnd(){
   else{t='Durang';s='50 yurish qoidasi bo\'yicha.'}
   status(t,s);$('#endTitle').textContent=t;$('#endSub').textContent=s;$('#endOv').hidden=false;render();save();
   if(mode!=='ai'){}
-  else if(SMP&&S.talk){const sayEl=$('#claudeSay');sayEl.className='say think';sayEl.textContent='';
+  else if(aiOn()&&S.talk){const sayEl=$('#claudeSay');sayEl.className='say think';sayEl.textContent='';
     ask(`You are Claude. A chess game against the user just ended: ${t} (Uzbek). You played ${clr(me==='w'?'b':'w')}. Moves: ${movesTxt()}. Write 1-2 warm, playful sentences in Uzbek (Latin script) reacting to the result, like a good sport. Plain text.`,x=>{sayEl.className='say';sayEl.textContent=x},30000).then(x=>{sayEl.className='say';if(!x)sayEl.textContent=tmplEnd()})}
   else $('#claudeSay').textContent=tmplEnd();
   return true;
