@@ -770,6 +770,7 @@ function updEval(on){
     let pct,txt;if(l.mate!=null){const m=l.mate*sg;pct=m>0?100:0;txt='M'+Math.abs(l.mate)}else{const cp=l.cp*sg;pct=Math.round(50+50*(2/(1+Math.exp(-0.004*cp))-1));txt=(Math.abs(cp)/100).toFixed(1)}
     my.ev={pct:Math.max(3,Math.min(97,pct)),txt};paint()}).catch(()=>{});
 }
+function autoOn(){return SET.autoHint!==false}
 function canAdvise(){const g=GS&&GS.g;return !!(GS&&ME&&ME.is_admin&&(GS.kind==='practice'||(GS.kind==='live'&&g&&!g.rated&&GS.me&&g.status==='active')))}
 function render(){
   if(!GS)return;
@@ -778,7 +779,7 @@ function render(){
   drawBoard();renderMoves();renderStatus();renderCtl();renderEnd();
   const canAdv=canAdvise();updEval(canAdv);
   $('#advCard').hidden=!canAdv;$('#hintTxt').textContent=GS.hint||'';
-  if(canAdv&&SET.autoHint&&!GS.over&&!GS.busy&&GS.view==null&&GS.chess.turn()===GS.me){const f=GS.chess.fen();if(GS.hintFen!==f){GS.hintFen=f;setTimeout(()=>{if(GS&&GS.chess.fen()===f&&!GS.busy){hintAuto=true;$('#hintBtn').click()}},250)}}
+  if(canAdv&&autoOn()&&!GS.over&&!GS.busy&&GS.view==null&&GS.chess.turn()===GS.me){const f=GS.chess.fen();if(GS.hintFen!==f){GS.hintFen=f;setTimeout(()=>{if(GS&&GS.chess.fen()===f&&!GS.busy){hintAuto=true;$('#hintBtn').click()}},250)}}
   $('#drawBanner').hidden=!(GS.kind==='live'&&g&&g.status==='active'&&g.draw_by&&GS.me&&g.draw_by!==ME.id);
   const sh=GS.kind==='live'&&g&&g.status==='waiting'&&ME&&g.creator===ME.id&&!g.tid;
   $('#shareBox').hidden=!sh;
@@ -844,7 +845,7 @@ function renderCtl(){
     mk('bulb','Ko\'rsatma',()=>{if(GS.over)return;const u=GS.pz.sol[GS.step];GS.hl=[u.slice(0,2)];GS.hinted=true;drawBoard()},{dis:GS.over});
     mk('puzzle','Yechim',showSolution,{dis:GS.over});
     mk('bolt','Keyingi',nextPuzzle);flip();return}
-  const advBtns=()=>{if(!canAdvise()||GS.over)return;mk('bulb','Maslahat',()=>$('#hintBtn').click(),{dis:GS.busy});const a=mk('bolt',SET.autoHint?"Ko'rsatkich: yoniq":"Ko'rsatkich: o'chiq",()=>{SET.autoHint=!SET.autoHint;saveSet();if(!SET.autoHint){GS.arrows=[];GS.hint=''}else GS.hintFen=null;render()});if(SET.autoHint)a.classList.add('on')};
+  const advBtns=()=>{if(!canAdvise()||GS.over)return;mk('bulb','Maslahat',()=>$('#hintBtn').click(),{dis:GS.busy});const a=mk('bolt',autoOn()?'Strelka ✓':'Strelka',()=>{SET.autoHint=!autoOn();saveSet();if(!autoOn()){GS.arrows=[];GS.hint=''}else GS.hintFen=null;render()});if(autoOn())a.classList.add('on')};
   if(GS.kind==='practice'){
     advBtns();
     mk('back',t('undo'),practiceUndo,{dis:!GS.chess.history().length||GS.busy});
