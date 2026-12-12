@@ -40,10 +40,16 @@ mkdir -p config
 printf 'window.SHX_CONFIG={url:location.origin,anonKey:"%s.%s.%s"};\n' "$HDR" "$PAY" "$SIG" > config/config.js
 
 say "4/6 Portlar"
-listening(){ ss -ltnH "sport = :$1" 2>/dev/null | grep -q . && ! ss -ltnpH "sport = :$1" 2>/dev/null | grep -q docker-proxy; }
-HTTPS_PORT=443; listening 443 && HTTPS_PORT=8443
+ours(){ docker ps --filter name=server-web-1 --format '{{.Ports}}' 2>/dev/null | grep -q ":$1->"; }
+listening(){ ss -ltnH "sport = :$1" 2>/dev/null | grep -q . && ! ours "$1"; }
+HTTPS_PORT=443
+if listening 443; then
+  HTTPS_PORT=""
+  for p in 8443 2053 2083 2087 2096 9443 10443 18443; do listening $p || { HTTPS_PORT=$p; break; }; done
+  [ -n "$HTTPS_PORT" ] || { echo "Bo'sh port topilmadi"; exit 1; }
+fi
 if listening 80; then HTTP_BIND=127.0.0.1:8088; NGINX_PROXY=1; else HTTP_BIND=80; NGINX_PROXY=0; fi
-if [ $HTTPS_PORT = 443 ]; then SITE="$DOMAIN"; URL="https://$DOMAIN"; else SITE="$DOMAIN:8443"; URL="https://$DOMAIN:8443"; echo "443-port band (masalan VPN), sayt 8443-portda ochiladi."; fi
+if [ $HTTPS_PORT = 443 ]; then SITE="$DOMAIN"; URL="https://$DOMAIN"; else SITE="$DOMAIN:$HTTPS_PORT"; URL="https://$DOMAIN:$HTTPS_PORT"; echo "443-port band (masalan VPN), sayt $HTTPS_PORT-portda ochiladi."; fi
 printf 'SITE_ADDRESS=%s\nHTTP_BIND=%s\nHTTPS_BIND=%s\nHTTPS_PORT=%s\n' "$SITE" "$HTTP_BIND" "$HTTPS_PORT" "$HTTPS_PORT" > .env.web
 cat .env .env.web > .env.all
 if [ $NGINX_PROXY = 1 ]; then
