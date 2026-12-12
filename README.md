@@ -9,3 +9,7 @@ Onlayn shaxmat platformasi (qora-oltin dizayn): hisob ochish, butun dunyo bilan 
 Tangalar faqat o'ynab yig'iladi (g'alaba +10, durang +3, masala +5…+15, kunlik masala +20). Haqiqiy pul to'lovi yo'q. Turnir sovrinini admin o'zi e'lon qiladi va o'zi beradi.
 
 Kutubxonalar: chess.js 0.10.3, stockfish.js 10.0.2 (GPL), supabase-js 2.45.4.
+
+
+## Litsenziyalar
+Avatar ikonkalari [game-icons.net](https://game-icons.net) dan (mualliflar: Lorc, Delapouite, Skoll), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) litsenziyasi ostida.

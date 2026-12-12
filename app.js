@@ -41,14 +41,15 @@ const ago=x=>{const s=Math.max(0,(Date.now()-Date.parse(x))/1000);return s<60?'h
 const isOn=p=>p&&p.last_seen&&Date.now()-Date.parse(p.last_seen)<5*60000;
 const flag=cc=>cc&&/^[A-Z]{2}$/.test(cc)?String.fromCodePoint(...[...cc].map(c=>127397+c.charCodeAt(0))):'';
 const cname=cc=>(COUNTRIES.find(c=>c[0]===cc)||[cc,cc])[1];
-function avHtml(p,cls){const a=AV[(p&&p.avatar)||'a1']||AV.a1;const g=a.startsWith('g:');return`<span class="av ${cls||''}${p&&p.vip?' vip':''}">${g?`<span class="pcg">${a.slice(2)+VS}</span>`:a}${p&&isOn(p)&&cls!=='xl'?'<i class="on"></i>':''}</span>`}
+const AVC={a1:['#3a2c10','#0f0c06','#e2b04a'],a2:['#2a2316','#0c0a05','#f2c94c'],a3:['#4a2207','#140802','#f59e0b'],a4:['#0f2557','#050b1f','#93c5fd'],a5:['#1e293b','#070b14','#94a3b8'],a6:['#06331f','#02120a','#22c55e'],a7:['#3b0d6b','#12052b','#fbbf24'],a8:['#06303d','#021118','#22d3ee'],a9:['#231d5c','#090720','#facc15'],a10:['#4a0b0b','#150303','#f97316'],a11:['#0b4166','#03162a','#7dd3fc'],a12:['#4c0a2e','#16030d','#fb7185']};
+function avHtml(p,cls){let id=(p&&p.avatar)||'a1';if(!AVC[id])id='a1';const c=AVC[id];return`<span class="av av2 ${cls||''}${p&&p.vip?' vip':''}" style="--b1:${c[0]};--b2:${c[1]};--ac:${c[2]}"><span class="avr"></span><svg class="avi" viewBox="0 0 512 512"><use href="#av-${id}" fill="url(#avg-${id})"/></svg><span class="avs"></span>${p&&isOn(p)&&cls!=='xl'?'<i class="on"></i>':''}</span>`}
 const vb=p=>p&&(p.vip||p.is_admin)?'<svg class="vb"><use href="#i-check"/></svg>':'';
 const nmHtml=(p,link)=>p?(link===false?`<span class="nm">${esc(p.username)}${vb(p)}</span>`:`<a class="nm" href="#/u/${encodeURIComponent(p.username)}">${esc(p.username)}${vb(p)}</a>`):'<span class="nm">?</span>';
 function tier(r){let i=0;for(let k=0;k<TIERS.length;k++)if(r>=TIERS[k][0])i=k;const lo=TIERS[i][0],hi=TIERS[i+1]?TIERS[i+1][0]:lo+200;return{name:TIERS[i][1],pct:Math.min(100,Math.max(3,Math.round((r-lo)/(hi-lo)*100))),next:TIERS[i+1]?TIERS[i+1][1]:null,need:TIERS[i+1]?hi-r:0}}
 const svg=id=>`<svg><use href="#i-${id}"/></svg>`;
 function modal(html,onReady){const m=$('#modal');$('#modalBox').innerHTML=html;m.hidden=false;m.onclick=e=>{if(e.target===m||e.target.closest('[data-close]'))m.hidden=true};if(onReady)onReady($('#modalBox'))}
 function confirmBox(title,txt,okTxt,fn){modal(`<h3>${esc(title)}</h3><p class="mute">${esc(txt)}</p><div class="stack"><button class="btn gold" id="mOk">${esc(okTxt)}</button><button class="btn line" data-close>Bekor qilish</button></div>`,b=>{b.querySelector('#mOk').onclick=()=>{$('#modal').hidden=true;fn()}})}
-function boardVars(el,id){const b=BOARDS[id]||BOARDS.classic;el.style.setProperty('--lt',b[0]);el.style.setProperty('--dk',b[1])}
+function boardVars(el,id){if(!BOARDS[id])id='classic';const b=BOARDS[id];el.style.setProperty('--lt',b[0]);el.style.setProperty('--dk',b[1]);el.className=el.className.replace(/\s?tx-\w+/g,'')+' tx-'+id}
 
 /* ---------- ovoz ---------- */
 let AC=null;
@@ -429,7 +430,7 @@ async function loadShop(){
   const {data}=await sb.from('shop_items').select('*').order('sort');const it=data||[];
   const own=id=>{const x=it.find(i=>i.id===id);return(x&&x.price===0)||MYITEMS.has(id)};
   const card=x=>{const o=own(x.id),u=(x.kind==='avatar'&&ME.avatar===x.id)||(x.kind==='board'&&ME.board===x.id);
-    const pic=x.kind==='avatar'?avHtml({avatar:x.id},'lg'):`<div class="mini" style="--blt:${BOARDS[x.id][0]};--bdk:${BOARDS[x.id][1]}">${'<i></i>'.repeat(16)}<span class="mp pw" style="left:6%;top:52%">${GL.n+VS}</span><span class="mp pb" style="left:54%;top:4%">${GL.k+VS}</span></div>`;
+    const pic=x.kind==='avatar'?avHtml({avatar:x.id},'lg'):`<div class="mini tx-${x.id}" style="--blt:${BOARDS[x.id][0]};--bdk:${BOARDS[x.id][1]}">${'<i></i>'.repeat(16)}<span class="mp pw" style="left:6%;top:52%">${GL.n+VS}</span><span class="mp pb" style="left:54%;top:4%">${GL.k+VS}</span></div>`;
     const st=u?'<span class="sst on">'+svg('check')+'Tanlangan</span>':o?'<span class="sst">Sizda bor</span>':`<span class="pr">${svg('coin')}${x.price}</span>`;
     return`<div class="si${o?' own':''}${u?' use':''}${x.kind==='board'?' sb':''}"><div class="sip">${pic}</div><b>${esc(x.name)}</b>${st}${u?'':o?`<button class="btn line sm" data-use="${x.id}" data-k="${x.kind}">Tanlash</button>`:`<button class="btn gold sm" data-buy="${x.id}">Sotib olish</button>`}</div>`};
   const vip=it.find(i=>i.id==='vip');
@@ -599,7 +600,7 @@ function loadSettings(){
     <div class="sr" style="display:grid"><b>${t('privacy')}</b><span class="mute">${t('privacyTxt')}</span></div>
     <div class="sr"><span>Klassik versiya (Claude bilan, akam bilan)</span><a class="btn line sm" href="klassik.html">Ochish</a></div>
     ${ME&&hasSrv?`<div class="sr" style="display:grid;gap:8px"><b>Kirish usullari</b><span class="mute" id="sMeth">…</span><div class="row" style="flex-wrap:wrap">${pkOK()?`<button class="btn line sm" id="sPk">Face ID qo'shish</button>`:''}${cfg.googleClientId?`<button class="btn line sm" id="sG">Google'ni ulash</button>`:''}<button class="btn line sm" id="sPw">Parolni o'zgartirish</button></div></div>`:''}
-    ${ME?`<div class="sr"><span>${esc(ME.username)}</span><button class="btn red sm" id="sOut">${t('logout')}</button></div>`:''}`;
+    ${ME?`<div class="sr"><span>${esc(ME.username)}</span><button class="btn red sm" id="sOut">${t('logout')}</button></div>`:''}<p class="mute" style="font-size:11px;margin:10px 0 0">Avatar ikonkalari: <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (Lorc, Delapouite, Skoll), CC BY 3.0.</p>`;
   $('#sLang').value=SET.lang;$('#sLang').onchange=e=>{SET.lang=e.target.value;saveSet();applyI18n();renderTop();loadSettings()};
   $$('[data-th]').forEach(b=>b.onclick=()=>{SET.light=b.dataset.th==='1';saveSet();applyTheme();loadSettings()});
   $('#sSound').onclick=()=>{SET.sound=!SET.sound;saveSet();beep('ok');loadSettings()};
@@ -1237,6 +1238,7 @@ function winterOn(){if(SET.winter!=null)return SET.winter;const m=new Date().get
 let snowRAF=null;
 function applyWinter(){const on=winterOn()&&!SET.light;document.documentElement.classList.toggle('winter',on);document.documentElement.classList.toggle('hats',hatOn());
   const cv=$('#snow');if(!cv)return;cancelAnimationFrame(snowRAF);snowRAF=null;const cx=cv.getContext('2d');
+  {const b=$('#bsnow');if(b)b.hidden=!on}
   if(!on||matchMedia('(prefers-reduced-motion: reduce)').matches){cx.clearRect(0,0,cv.width,cv.height);cv.hidden=!on;if(on)drawStatic();return}
   cv.hidden=false;let W,H,F=[],t=0;const dpr=Math.min(2,devicePixelRatio||1);
   // yumshoq qor parchasi (xira chetli) va katta kristall shakllari oldindan chiziladi
@@ -1256,7 +1258,14 @@ function applyWinter(){const on=winterOn()&&!SET.light;document.documentElement.
       cx.globalAlpha=f.o;const d=f.r*2;
       if(f.cr){cx.save();cx.translate(f.x,f.y);cx.rotate(f.rot);cx.drawImage(cry,-d,-d,d*2,d*2);cx.restore()}
       else cx.drawImage(soft,f.x-d,f.y-d,d*2,d*2)}
-    cx.globalAlpha=1};
+    cx.globalAlpha=1;boardSnow()};
+  // doska ustidagi qor
+  const bs=$('#bsnow'),bc=bs&&bs.getContext('2d');let BF=[],bw=0;
+  const boardSnow=()=>{if(!bs||!bs.offsetParent){return}const w=bs.clientWidth;if(!w)return;
+    if(w!==bw){bw=w;bs.width=w*dpr;bs.height=w*dpr;bc.setTransform(dpr,0,0,dpr,0,0);BF=Array.from({length:26},()=>({x:Math.random()*w,y:Math.random()*w,r:1+Math.random()*2.6,vy:.25+Math.random()*.55,ph:Math.random()*6.28,o:.5+Math.random()*.4}))}
+    bc.clearRect(0,0,w,w);const wind=Math.sin(t/420)*.5;
+    for(const f of BF){f.y+=f.vy;f.ph+=.02;f.x+=Math.sin(f.ph)*.45+wind*.5;if(f.y>w+6){f.y=-6;f.x=Math.random()*w}if(f.x>w+6)f.x=-6;if(f.x<-6)f.x=w+6;
+      bc.globalAlpha=f.o;const d=f.r*2;bc.drawImage(soft,f.x-d,f.y-d,d*2,d*2)}bc.globalAlpha=1};
   step();
   function drawStatic(){}
 }
