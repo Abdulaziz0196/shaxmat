@@ -37,7 +37,8 @@ HDR=$(printf '{"alg":"HS256","typ":"JWT"}' | b64url)
 PAY=$(printf '{"role":"anon","iss":"globalchess","iat":1765500000,"exp":4102444800}' | b64url)
 SIG=$(printf '%s.%s' "$HDR" "$PAY" | openssl dgst -sha256 -hmac "$JWT_SECRET" -binary | b64url)
 mkdir -p config
-printf 'window.SHX_CONFIG={url:location.origin,anonKey:"%s.%s.%s"};\n' "$HDR" "$PAY" "$SIG" > config/config.js
+GCID="${GOOGLE_CLIENT_ID:-}"
+printf 'window.SHX_CONFIG={url:location.origin,anonKey:"%s.%s.%s",googleClientId:"%s"};\n' "$HDR" "$PAY" "$SIG" "$GCID" > config/config.js
 
 say "4/6 Portlar"
 ours(){ docker ps --filter name=server-web-1 --format '{{.Ports}}' 2>/dev/null | grep -q ":$1->"; }
@@ -76,6 +77,7 @@ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw 
 
 say "5/6 Ishga tushirish"
 docker compose --env-file .env.all up -d
+docker compose --env-file .env.all restart auth web
 for i in $(seq 1 60); do
   docker compose --env-file .env.all exec -T auth wget -qO- http://127.0.0.1:9999/health >/dev/null 2>&1 && break; sleep 3
 done

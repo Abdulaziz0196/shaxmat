@@ -7,13 +7,13 @@
 <meta name="description" content="Global Chess: onlayn shaxmat. Butun dunyo bilan o'ynang, turnirlarda qatnashing, masalalar yeching va reytingda ko'tariling.">
 <meta name="theme-color" content="#0b0d12">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png?v=4">
-<link rel="apple-touch-icon" href="icon-192.png?v=4">
+<link rel="icon" href="icon-192.png?v=5">
+<link rel="apple-touch-icon" href="icon-192.png?v=5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="vendor/fonts.css?v=4">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="vendor/fonts.css?v=5">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -194,8 +194,11 @@
         <button class="btn gold big" id="aBtn" type="submit">Kirish</button>
         <p class="mute" id="aNote" style="margin:0"></p>
       </form>
-      <div class="soc">
-        <p class="mute" data-i="socSoon">Google va Telegram orqali kirish tez orada</p>
+      <div class="soc" id="socBox">
+        <div class="or"><span>yoki</span></div>
+        <button class="btn line big" type="button" id="pkBtn"><svg class="fid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1.5M15 9v1.5M12 9v4h-1M9.5 16s1 1 2.5 1 2.5-1 2.5-1"/></svg><span id="pkTxt">Face ID bilan kirish</span></button>
+        <p class="mute" id="pkNote" style="margin:6px 0 0;font-size:13px"></p>
+        <div id="gBtn" hidden></div>
       </div>
     </div>
   </section>
@@ -259,9 +262,10 @@
 <div class="modal" id="modal" hidden><div class="mc" id="modalBox"></div></div>
 <script src="vendor/chess.js"></script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=4"></script>
-<script src="puzzles.js?v=4"></script>
-<script src="i18n.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="vendor/webauthn.js"></script>
+<script src="config.js?v=5"></script>
+<script src="puzzles.js?v=5"></script>
+<script src="i18n.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

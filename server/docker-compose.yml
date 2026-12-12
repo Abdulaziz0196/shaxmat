@@ -35,6 +35,9 @@ services:
     environment:
       JWT_SECRET: ${JWT_SECRET}
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/chess
+      SITE_ADDRESS: ${SITE_ADDRESS}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      EXTRA_ORIGINS: ${EXTRA_ORIGINS:-}
     volumes:
       - ./auth.mjs:/app/auth.mjs:ro
       - ./package.json:/app/package.json:ro

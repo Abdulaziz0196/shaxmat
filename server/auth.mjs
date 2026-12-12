@@ -1,5 +1,6 @@
 // Kichik kirish serveri (Supabase GoTrue bilan mos): ro'yxatdan o'tish, kirish, tokenni yangilash.
 import http from 'node:http';import crypto from 'node:crypto';import pg from 'pg';
+import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 const SECRET=process.env.JWT_SECRET;if(!SECRET||SECRET.length<32)throw new Error('JWT_SECRET kamida 32 belgi');
 const db=new pg.Pool({connectionString:process.env.DATABASE_URL,max:5});
 const b64=b=>Buffer.from(b).toString('base64url');
@@ -17,6 +18,72 @@ const err=(res,code,msg,ec)=>send(res,code,{code,error_code:ec||'error',msg,erro
 // oddiy cheklov: bir IP dan daqiqasiga 20 ta urinish
 const hits=new Map();setInterval(()=>hits.clear(),60000);
 const limited=req=>{const ip=(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();const n=(hits.get(ip)||0)+1;hits.set(ip,n);return n>20};
+
+// ---- Face ID / passkey va Google bilan kirish ----
+const SITE=String(process.env.SITE_ADDRESS||'localhost');const RPID=SITE.split(':')[0];
+const ORIGINS=[...new Set(['https://'+RPID,'https://'+SITE,...String(process.env.EXTRA_ORIGINS||'').split(',').filter(Boolean)])];
+const GCID=String(process.env.GOOGLE_CLIENT_ID||'').trim();
+await db.query(`create table if not exists auth.passkeys(id text primary key,user_id uuid not null references auth.users on delete cascade,public_key bytea not null,counter bigint not null default 0,transports text[],created_at timestamptz not null default now());
+create table if not exists auth.identities(provider text not null,sub text not null,user_id uuid not null references auth.users on delete cascade,email text,created_at timestamptz not null default now(),primary key(provider,sub))`);
+const tickets=new Map();setInterval(()=>{const n=Date.now();for(const [k,v] of tickets)if(v.exp<n)tickets.delete(k)},60000);
+const newTicket=v=>{const k=crypto.randomBytes(18).toString('base64url');tickets.set(k,{...v,exp:Date.now()+300000});return k};
+const takeTicket=k=>{const v=tickets.get(String(k||''));tickets.delete(String(k||''));return v&&v.exp>Date.now()?v:null};
+const UNAME=/^[A-Za-z0-9_]{3,20}$/;
+async function nameFree(n){const r=await db.query('select 1 from public.profiles where lower(username)=lower($1) union all select 1 from auth.users where email=$2',[n,n.toLowerCase()+'@shaxmat.app']);return !r.rowCount}
+async function createUser(username,country){
+  const r=await db.query('insert into auth.users(email,password_hash,raw_user_meta_data) values($1,$2,$3) returning *',[username.toLowerCase()+'@shaxmat.app','x$'+crypto.randomBytes(16).toString('hex'),JSON.stringify({username})]);
+  if(country&&/^[A-Z]{2}$/.test(country))await db.query('update public.profiles set country=$1 where id=$2',[country,r.rows[0].id]).catch(()=>{});
+  return r.rows[0]}
+const userById=async id=>(await db.query('select * from auth.users where id=$1',[id])).rows[0];
+async function passkeyOptions(b,claims){
+  const mode=b.mode;
+  if(mode==='login'){const o=await generateAuthenticationOptions({rpID:RPID,userVerification:'preferred'});return{ticket:newTicket({mode,ch:o.challenge}),options:o}}
+  let name,uid,exclude=[];
+  if(mode==='signup'){name=String(b.username||'');if(!UNAME.test(name))throw[400,"Nom 3-20 ta lotin harfi, raqam yoki _ bo'lishi kerak"];if(!(await nameFree(name)))throw[422,'Bu nom band'];uid=null}
+  else if(mode==='add'){if(!claims||!claims.sub)throw[401,'Avval kiring'];uid=claims.sub;const u=await userById(uid);name=(u.raw_user_meta_data||{}).username||u.email.split('@')[0];
+    exclude=(await db.query('select id,transports from auth.passkeys where user_id=$1',[uid])).rows.map(r=>({id:r.id,transports:r.transports||undefined}))}
+  else throw[400,'mode?'];
+  const o=await generateRegistrationOptions({rpName:'Global Chess',rpID:RPID,userName:name,userDisplayName:name,attestationType:'none',excludeCredentials:exclude,authenticatorSelection:{residentKey:'required',userVerification:'preferred'}});
+  return{ticket:newTicket({mode,ch:o.challenge,name,uid,country:b.country}),options:o}}
+async function passkeyVerify(b){
+  const t=takeTicket(b.ticket);if(!t)throw[400,"Vaqt tugadi, qaytadan urinib ko'ring"];const resp=b.response||{};
+  if(t.mode==='login'){
+    const r=await db.query('select * from auth.passkeys where id=$1',[String(resp.id||'')]);if(!r.rowCount)throw[400,"Bu Face ID kaliti topilmadi. Avval sozlamalarda qo'shing"];const k=r.rows[0];
+    const v=await verifyAuthenticationResponse({response:resp,expectedChallenge:t.ch,expectedOrigin:ORIGINS,expectedRPID:RPID,requireUserVerification:false,credential:{id:k.id,publicKey:new Uint8Array(k.public_key),counter:Number(k.counter)}});
+    if(!v.verified)throw[400,'Tasdiqlanmadi'];await db.query('update auth.passkeys set counter=$1 where id=$2',[v.authenticationInfo.newCounter,k.id]);
+    return session(await userById(k.user_id))}
+  const v=await verifyRegistrationResponse({response:resp,expectedChallenge:t.ch,expectedOrigin:ORIGINS,expectedRPID:RPID,requireUserVerification:false});
+  if(!v.verified||!v.registrationInfo)throw[400,'Tasdiqlanmadi'];const c=v.registrationInfo.credential;
+  let u;if(t.mode==='signup'){if(!(await nameFree(t.name)))throw[422,'Bu nom band'];u=await createUser(t.name,t.country)}else u=await userById(t.uid);
+  await db.query('insert into auth.passkeys(id,user_id,public_key,counter,transports) values($1,$2,$3,$4,$5)',[c.id,u.id,Buffer.from(c.publicKey),c.counter||0,c.transports||null]);
+  return t.mode==='signup'?session(u):{ok:true}}
+let gkeys={at:0,keys:[]};
+async function googleKeys(){if(Date.now()-gkeys.at<3600e3&&gkeys.keys.length)return gkeys.keys;const r=await fetch(process.env.GOOGLE_CERTS_URL||'https://www.googleapis.com/oauth2/v3/certs');const j=await r.json();gkeys={at:Date.now(),keys:j.keys||[]};return gkeys.keys}
+async function googleVerify(tok){
+  const [h,c,s]=String(tok||'').split('.');if(!s)throw[400,"Google javobi noto'g'ri"];
+  const hd=JSON.parse(Buffer.from(h,'base64url'));const p=JSON.parse(Buffer.from(c,'base64url'));
+  let jwk=(await googleKeys()).find(k=>k.kid===hd.kid);if(!jwk){gkeys.at=0;jwk=(await googleKeys()).find(k=>k.kid===hd.kid)}if(!jwk)throw[400,'Google kaliti topilmadi'];
+  const ok=crypto.verify('RSA-SHA256',Buffer.from(h+'.'+c),crypto.createPublicKey({key:jwk,format:'jwk'}),Buffer.from(s,'base64url'));
+  if(!ok||p.aud!==GCID||!['accounts.google.com','https://accounts.google.com'].includes(p.iss)||p.exp<Date.now()/1000)throw[400,'Google tasdiqlamadi'];
+  return p}
+async function google(b,claims){
+  if(!GCID)throw[400,'Google kirish hali sozlanmagan'];
+  const g=b.credential?await googleVerify(b.credential):null;let t=null;
+  if(!g){t=takeTicket(b.ticket);if(!t||t.mode!=='google')throw[400,"Vaqt tugadi, qaytadan urinib ko'ring"]}
+  const sub=g?g.sub:t.sub,email=g?g.email:t.email;
+  const ex=await db.query("select user_id from auth.identities where provider='google' and sub=$1",[sub]);
+  if(b.link){if(!claims||!claims.sub)throw[401,'Avval kiring'];if(ex.rowCount&&ex.rows[0].user_id!==claims.sub)throw[422,'Bu Google hisob boshqa foydalanuvchiga ulangan'];
+    await db.query("insert into auth.identities(provider,sub,user_id,email) values('google',$1,$2,$3) on conflict do nothing",[sub,claims.sub,email]);return{ok:true}}
+  if(ex.rowCount)return session(await userById(ex.rows[0].user_id));
+  const name=String(b.username||'');
+  if(!name){const sug=String((email||'').split('@')[0]).replace(/[^A-Za-z0-9_]/g,'').slice(0,20);return{need_username:true,ticket:newTicket({mode:'google',sub,email}),suggest:sug.length>=3?sug:''}}
+  if(!UNAME.test(name))throw[400,"Nom 3-20 ta lotin harfi, raqam yoki _ bo'lishi kerak"];
+  if(!(await nameFree(name))){return{need_username:true,ticket:newTicket({mode:'google',sub,email}),error:'Bu nom band'}}
+  const u=await createUser(name,b.country);await db.query("insert into auth.identities(provider,sub,user_id,email) values('google',$1,$2,$3)",[sub,u.id,email]);
+  return session(u)}
+async function methods(_,claims){if(!claims||!claims.sub)throw[401,'Avval kiring'];
+  const [a,b,c]=await Promise.all([db.query('select count(*)::int n from auth.passkeys where user_id=$1',[claims.sub]),db.query("select email from auth.identities where provider='google' and user_id=$1",[claims.sub]),db.query('select password_hash from auth.users where id=$1',[claims.sub])]);
+  return{password:String((c.rows[0]||{}).password_hash||'').startsWith('s1$'),passkeys:a.rows[0].n,google:b.rows.map(r=>r.email)}}
 http.createServer(async(req,res)=>{
   const u=new URL(req.url,'http://x');const p=u.pathname.replace(/^\/auth\/v1/,'');
   try{
@@ -44,6 +111,11 @@ http.createServer(async(req,res)=>{
         return send(res,200,await session(x.rows[0]))}
       return err(res,400,'Unsupported grant type','validation_failed')}
     const claims=verify((req.headers.authorization||'').replace(/^Bearer /,''));
+    const ext={'/passkey/options':passkeyOptions,'/passkey/verify':passkeyVerify,'/google':google,'/methods':methods}[p];
+    if(ext&&(req.method==='POST'||p==='/methods')){
+      if(limited(req))return err(res,429,"Juda ko'p urinish, bir daqiqadan keyin qayta urinib ko'ring",'over_request_rate_limit');
+      try{return send(res,200,await ext(req.method==='POST'?await body(req):{},claims))}
+      catch(e){if(Array.isArray(e))return err(res,e[0],e[1],'auth_error');console.error(e);return err(res,400,"Tasdiqlab bo'lmadi: "+(e.message||e),'auth_error')}}
     if(p==='/user'&&req.method==='GET'){if(!claims||!claims.sub)return err(res,401,'Invalid JWT','bad_jwt');const r=await db.query('select * from auth.users where id=$1',[claims.sub]);if(!r.rowCount)return err(res,404,'User not found','user_not_found');return send(res,200,userObj(r.rows[0]))}
     if(p==='/logout'){if(claims&&claims.sub)await db.query('delete from auth.refresh_tokens where user_id=$1',[claims.sub]);res.writeHead(204);return res.end()}
     return err(res,404,'Not found','not_found');

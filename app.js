@@ -154,7 +154,7 @@ addEventListener('hashchange',route);
 let authTab='in';
 function showAuth(redirect,tab){if(redirect)pending=redirect;show('auth');setAuthTab(tab||authTab)}
 function needLogin(){if(!hasSrv){toast('Server ulanmagan');go('#/');return true}if(!ME){pending=location.hash||'#/';showAuth(pending);toast("Avval kiring yoki ro'yxatdan o'ting");return true}return false}
-function setAuthTab(x){authTab=x;$$('#v-auth .seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===x));$('#aBtn').textContent=t(x==='in'?'login':'register');$('#aPass').autocomplete=x==='in'?'current-password':'new-password';$('#aCountryL').hidden=x!=='up';$('#aNote').textContent=x==='up'?"Foydalanuvchi nomi 3-20 ta lotin harfi, raqam yoki _. Parolni unutsangiz tiklab bo'lmaydi, eslab qoling.":'';$('#aErr').textContent=''}
+function setAuthTab(x){authTab=x;$$('#v-auth .seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===x));$('#aBtn').textContent=t(x==='in'?'login':'register');$('#aPass').autocomplete=x==='in'?'current-password':'new-password';$('#aCountryL').hidden=x!=='up';$('#aNote').textContent=x==='up'?"Foydalanuvchi nomi 3-20 ta lotin harfi, raqam yoki _. Parolni unutsangiz tiklab bo'lmaydi, eslab qoling.":'';$('#aErr').textContent='';updSoc()}
 $$('#v-auth .seg button').forEach(b=>b.onclick=()=>setAuthTab(b.dataset.t));
 $('#aCountry').innerHTML=COUNTRIES.map(c=>`<option value="${c[0]}">${flag(c[0])} ${esc(c[1])}</option>`).join('');
 $('#authForm').onsubmit=async e=>{
@@ -178,6 +178,64 @@ $('#authForm').onsubmit=async e=>{
     await loadMe();const tg=pending||'#/';pending=null;go(tg);
   }catch(x){er.textContent=errMsg(x)}finally{btn.disabled=false}
 };
+/* ---------- Face ID (passkey) va Google ---------- */
+async function authApi(path,body){
+  const {data:{session}}=await sb.auth.getSession();
+  const r=await fetch(cfg.url+'/auth/v1'+path,{method:body?'POST':'GET',cache:'no-store',headers:{'content-type':'application/json',apikey:cfg.anonKey,...(session?{authorization:'Bearer '+session.access_token}:{})},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.msg||j.message||('Xato '+r.status));return j}
+async function useSession(j){
+  const {error}=await sb.auth.setSession({access_token:j.access_token,refresh_token:j.refresh_token});if(error)throw new Error(error.message);
+  await loadMe();const tg=pending||'#/';pending=null;go(tg)}
+function pkOK(){return !!(window.PublicKeyCredential&&window.SimpleWebAuthnBrowser&&window.isSecureContext)}
+function pkErr(x){const m=String(x&&x.message||x);return (x&&x.name==='NotAllowedError')||/NotAllowed|abort|cancel|timed out/i.test(m)?"Bekor qilindi":m}
+function updSoc(){
+  const pb=$('#pkBtn');if(!pb)return;pb.hidden=!hasSrv||!pkOK();$('#socBox').hidden=!hasSrv;
+  $('#pkTxt').textContent=authTab==='up'?"Face ID bilan ro'yxatdan o'tish":'Face ID bilan kirish';
+  $('#pkNote').textContent=!hasSrv?'':authTab==='up'?"Nom yozing va shu tugmani bosing. Parol kerak emas, kalit iCloud (yoki Google) da saqlanadi.":"iPhone'da Face ID / Touch ID, Androidda barmoq izi.";
+  initGoogle()}
+$('#pkBtn').onclick=async()=>{
+  const er=$('#aErr');er.textContent='';const b=$('#pkBtn');b.disabled=true;
+  try{
+    if(authTab==='up'){
+      const u=$('#aUser').value.trim();if(!/^[A-Za-z0-9_]{3,20}$/.test(u)){er.textContent="Avval nom yozing: 3-20 ta lotin harfi, raqam yoki _";$('#aUser').focus();return}
+      const o=await authApi('/passkey/options',{mode:'signup',username:u,country:$('#aCountry').value});
+      const resp=await SimpleWebAuthnBrowser.startRegistration({optionsJSON:o.options});
+      await useSession(await authApi('/passkey/verify',{ticket:o.ticket,response:resp}));toast("Xush kelibsiz! Endi Face ID bilan kirasiz")
+    }else{
+      const o=await authApi('/passkey/options',{mode:'login'});
+      const resp=await SimpleWebAuthnBrowser.startAuthentication({optionsJSON:o.options});
+      await useSession(await authApi('/passkey/verify',{ticket:o.ticket,response:resp}))}
+  }catch(x){er.textContent=pkErr(x)}finally{b.disabled=false}};
+async function addPasskey(){
+  try{const o=await authApi('/passkey/options',{mode:'add'});const resp=await SimpleWebAuthnBrowser.startRegistration({optionsJSON:o.options});
+    await authApi('/passkey/verify',{ticket:o.ticket,response:resp});toast("Face ID qo'shildi. Endi parolsiz kira olasiz");loadSettings()}
+  catch(x){toast(/exclude|already|InvalidState/i.test(String(x&&x.name)+String(x&&x.message))?"Bu qurilmada Face ID allaqachon qo'shilgan":pkErr(x))}}
+let gLoaded=null,gMode='login';
+function loadGsi(){if(gLoaded)return gLoaded;gLoaded=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=res;sc.onerror=()=>{gLoaded=null;rej(new Error("Google ochilmadi"))};document.head.appendChild(sc)});return gLoaded}
+async function initGoogle(){
+  const box=$('#gBtn');if(!box)return;if(!hasSrv||!cfg.googleClientId){box.hidden=true;return}
+  try{await loadGsi();gMode='login';google.accounts.id.initialize({client_id:cfg.googleClientId,callback:onGoogle,ux_mode:'popup',auto_select:false});
+    box.hidden=false;box.innerHTML='';google.accounts.id.renderButton(box,{theme:'filled_black',size:'large',shape:'pill',text:authTab==='up'?'signup_with':'signin_with',width:Math.min(380,box.clientWidth||320),locale:SET.lang==='en'?'en':SET.lang==='ru'?'ru':'uz'})}
+  catch(e){box.hidden=true}}
+async function onGoogle(r){
+  const er=$('#aErr');if(er)er.textContent='';
+  try{
+    if(gMode==='link'){gMode='login';await authApi('/google',{credential:r.credential,link:true});toast('Google hisob ulandi');$('#modal').hidden=true;loadSettings();return}
+    let j=await authApi('/google',{credential:r.credential,country:$('#aCountry').value});
+    if(j.need_username)j=await googleName(j);if(j&&j.access_token){await useSession(j);toast('Xush kelibsiz!')}
+  }catch(x){if(er&&curView==='auth')er.textContent=errMsg(x);else toast(errMsg(x))}}
+function googleName(j){return new Promise(res=>{
+  modal(`<h3 style="margin-top:0">Nom tanlang</h3><p class="mute">Saytda shu nom bilan ko'rinasiz. 3-20 ta lotin harfi, raqam yoki _.</p>
+    <label class="f"><span>${t('username')}</span><input id="gName" maxlength="20" autocapitalize="none" value="${esc(j.suggest||'')}"></label>
+    <div class="err" id="gErr">${esc(j.error||'')}</div><div class="row" style="margin-top:10px"><button class="btn gold" id="gOk">Davom etish</button><button class="btn line" data-close>Bekor</button></div>`,box=>{
+    let tk=j.ticket;
+    box.querySelector('#gOk').onclick=async()=>{const n=box.querySelector('#gName').value.trim(),ge=box.querySelector('#gErr');if(!/^[A-Za-z0-9_]{3,20}$/.test(n)){ge.textContent="Nom 3-20 ta lotin harfi, raqam yoki _ bo'lishi kerak";return}
+      try{const k=await authApi('/google',{ticket:tk,username:n,country:$('#aCountry').value});if(k.need_username){tk=k.ticket;ge.textContent=k.error||'Bu nom band';return}$('#modal').hidden=true;res(k)}catch(x){ge.textContent=errMsg(x)}};
+  })})}
+async function linkGoogle(){
+  if(!cfg.googleClientId){toast('Google kirish hali sozlanmagan');return}
+  modal(`<h3 style="margin-top:0">Google hisobni ulash</h3><p class="mute">Keyin shu Google hisob bilan bir bosishda kirasiz.</p><div id="gLinkBtn" style="display:flex;justify-content:center;min-height:44px"></div><div class="row" style="margin-top:10px"><button class="btn line" data-close>Bekor</button></div>`,async box=>{
+    try{await loadGsi();gMode='link';google.accounts.id.initialize({client_id:cfg.googleClientId,callback:onGoogle,ux_mode:'popup'});google.accounts.id.renderButton(box.querySelector('#gLinkBtn'),{theme:'filled_black',size:'large',shape:'pill',text:'continue_with'})}catch(e){toast(errMsg(e))}})}
 async function loadMe(){
   if(!hasSrv){ME=null;renderTop();return}
   const {data:{session}}=await sb.auth.getSession();
@@ -201,9 +259,10 @@ async function heartbeat(){
   if(!ME)return;
   try{const r=await rpc('heartbeat');const prev=HB.unread;HB=r;if(ME.coins!==r.coins){ME.coins=r.coins}renderTop();if(r.unread>prev)notify('Global Chess','Sizga yangi xabar keldi')}catch(e){}
 }
-if(hasSrv)sb.auth.onAuthStateChange(async(ev)=>{
+if(hasSrv)sb.auth.onAuthStateChange((ev)=>{
   if(ev==='INITIAL_SESSION'||ev==='SIGNED_IN'||ev==='TOKEN_REFRESHED')return;
-  await loadMe();if(ev==='SIGNED_OUT')go('#/');
+  // supabase qulfi ichida getSession chaqirmaslik uchun keyinroq
+  setTimeout(async()=>{await loadMe();if(ev==='SIGNED_OUT')go('#/')},0);
 });
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e});
 async function loadSettingsAnn(){if(!hasSrv)return;try{const {data}=await sb.from('app_settings').select('value').eq('key','announcement').maybeSingle();ANN=(data&&data.value)||'';$('#annBanner').hidden=!(ANN&&(curView==='home'||curView==='welcome'));$('#annBanner').textContent=ANN}catch(e){}}
@@ -504,6 +563,7 @@ function loadSettings(){
     <div class="sr"><span>${t('install')}</span><button class="btn line sm" id="sInst">${t('install')}</button></div>
     <div class="sr" style="display:grid"><b>${t('privacy')}</b><span class="mute">${t('privacyTxt')}</span></div>
     <div class="sr"><span>Klassik versiya (Claude bilan, akam bilan)</span><a class="btn line sm" href="klassik.html">Ochish</a></div>
+    ${ME&&hasSrv?`<div class="sr" style="display:grid;gap:8px"><b>Kirish usullari</b><span class="mute" id="sMeth">…</span><div class="row" style="flex-wrap:wrap">${pkOK()?`<button class="btn line sm" id="sPk">Face ID qo'shish</button>`:''}${cfg.googleClientId?`<button class="btn line sm" id="sG">Google'ni ulash</button>`:''}</div></div>`:''}
     ${ME?`<div class="sr"><span>${esc(ME.username)}</span><button class="btn red sm" id="sOut">${t('logout')}</button></div>`:''}`;
   $('#sLang').value=SET.lang;$('#sLang').onchange=e=>{SET.lang=e.target.value;saveSet();applyI18n();renderTop();loadSettings()};
   $$('[data-th]').forEach(b=>b.onclick=()=>{SET.light=b.dataset.th==='1';saveSet();applyTheme();loadSettings()});
@@ -514,6 +574,8 @@ function loadSettings(){
     $('#sBoard').onchange=async e=>{try{Object.assign(ME,await rpc('update_profile',{p_board:e.target.value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
     $('#sCountry').onchange=async e=>{try{Object.assign(ME,await rpc('update_profile',{p_country:e.target.value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
     $('#sSave').onclick=async()=>{try{Object.assign(ME,await rpc('update_profile',{p_bio:$('#sBio').value}));toast('Saqlandi')}catch(x){toast(errMsg(x))}};
+    if($('#sMeth'))authApi('/methods').then(m=>{const e=$('#sMeth');if(e)e.textContent=[m.password?'Parol':'',m.passkeys?`Face ID (${m.passkeys})`:'',...m.google.map(g=>'Google: '+g)].filter(Boolean).join(' · ')}).catch(()=>{});
+    if($('#sPk'))$('#sPk').onclick=addPasskey;if($('#sG'))$('#sG').onclick=linkGoogle;
     $('#sOut').onclick=async()=>{await sb.auth.signOut();ME=null;MYITEMS=new Set();renderTop();go('#/')};
   }
 }
