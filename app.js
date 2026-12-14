@@ -615,7 +615,7 @@ const pzDone=()=>new Set(LS.get('pz',[]));
 function dayKey(){const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')}
 function dailyPuzzle(){if(!PZ.length)return null;const n=Math.floor(Date.now()/86400000);const pool=PZ.filter(p=>p.lv>=2);const b=pool[n%pool.length];return Object.assign({},b,{id:'daily-'+dayKey(),base:b.id,title:b.title})}
 function findPz(id){if(id.startsWith('daily-')){const d=dailyPuzzle();return d&&d.id===id?d:null}return PZ.find(p=>p.id===id)||null}
-function miniBoard(fen){const g=new Chess(fen);let h='';const b=g.board();const fl=g.turn()==='b';for(let r=0;r<8;r++)for(let f=0;f<8;f++){const R=fl?7-r:r,F=fl?7-f:f,p=b[R][F];h+=`<span style="background:${(R+F)%2?'var(--dk)':'var(--lt)'}">${p?`<span class="${p.color==='w'?'pw':'pb'}" style="-webkit-text-stroke-width:.5px">${GL[p.type]+VS}</span>`:''}</span>`}return h}
+function miniBoard(fen){const g=new Chess(fen);let h='';const b=g.board();const fl=g.turn()==='b';for(let r=0;r<8;r++)for(let f=0;f<8;f++){const R=fl?7-r:r,F=fl?7-f:f,p=b[R][F];h+=`<span style="background:${(R+F)%2?'var(--dk)':'var(--lt)'}">${p?`<i class="pimg" style="background-image:url(pieces/${p.color}${p.type.toUpperCase()}.svg)"></i>`:''}</span>`}return h}
 let pzCat='daily';
 async function loadPuzzles(q){
   if(q)pzCat=q;
@@ -1059,7 +1059,7 @@ $('#board').addEventListener('pointerdown',e=>{
   if(GS.sel&&GS.sel!==sq&&GS.chess.moves({square:GS.sel,verbose:true}).some(m=>m.to===sq)){tryMove(GS.sel,sq);return}
   if(p&&p.color===GS.me){GS.sel=sq;GS.arrows=[];drawBoard();
     const pc=$('#board').querySelector(`[data-sq="${sq}"] .pc`);
-    if(pc){const gh=pc.cloneNode(true);gh.classList.add('dragghost');gh.style.fontSize=getComputedStyle(pc).fontSize;drag={sq,gh,pc,x:e.clientX,y:e.clientY,moved:false};e.preventDefault()}
+    if(pc){const gh=pc.cloneNode(true);gh.classList.add('dragghost');gh.style.width=pc.offsetWidth+'px';gh.style.height=pc.offsetHeight+'px';gh.style.fontSize=getComputedStyle(pc).fontSize;drag={sq,gh,pc,x:e.clientX,y:e.clientY,moved:false};e.preventDefault()}
   }else{GS.sel=null;drawBoard()}
 });
 addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;drag.moved=true;document.body.append(drag.gh);drag.pc.style.opacity=.25}drag.gh.style.left=e.clientX+'px';drag.gh.style.top=e.clientY+'px'});
@@ -1070,7 +1070,7 @@ addEventListener('pointerup',endDrag);addEventListener('pointercancel',()=>endDr
 function tryMove(from,to){
   const p=GS.chess.get(from);
   if(p&&p.type==='p'&&(to[1]==='8'||to[1]==='1')){
-    $('#promoBtns').innerHTML=['q','r','b','n'].map(k=>`<button data-k="${k}" aria-label="${NAME[k]}"><span class="${GS.me==='w'?'pw':'pb'}" style="-webkit-text-stroke-width:1px">${GL[k]+VS}</span></button>`).join('');
+    $('#promoBtns').innerHTML=['q','r','b','n'].map(k=>`<button data-k="${k}" aria-label="${NAME[k]}"><i class="pimg" style="background-image:url(pieces/${GS.me}${k.toUpperCase()}.svg)"></i></button>`).join('');
     $('#promoOv').hidden=false;
     $('#promoBtns').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#promoOv').hidden=true;doMove({from,to,promotion:b.dataset.k})};return}
   doMove({from,to,promotion:'q'});
@@ -1606,6 +1606,9 @@ function applyWinter(){const on=winterOn()&&!SET.light;document.documentElement.
   function drawStatic(){}
 }
 
+/* iPhone: bir joyga ikki marta tez bosganda kattalashmasin */
+{let lt=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-lt<350&&e.changedTouches.length===1&&!e.target.closest('input,textarea,select,[contenteditable]')){e.preventDefault();const t=e.target.closest('button,a,label,[data-q],[data-v],[data-t]')||e.target;if(t&&t.click)t.click()}lt=n},{passive:false});
+ document.addEventListener('gesturestart',e=>e.preventDefault());}
 /* ---------- ishga tushirish ---------- */
 (async()=>{
   applyTheme();applyI18n();

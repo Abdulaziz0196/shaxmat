@@ -13,3 +13,6 @@ Kutubxonalar: chess.js 0.10.3, stockfish.js 10.0.2 (GPL), supabase-js 2.45.4.
 
 ## Litsenziyalar
 Avatar ikonkalari [game-icons.net](https://game-icons.net) dan (mualliflar: Lorc, Delapouite, Skoll), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) litsenziyasi ostida.
+
+
+Shaxmat donalari: cburnett to'plami (Colin M.L. Burnett, lichess-org/lila orqali), CC BY-SA 3.0 litsenziyasi ostida.
