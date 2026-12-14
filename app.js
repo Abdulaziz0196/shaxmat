@@ -1609,6 +1609,8 @@ function applyWinter(){const on=winterOn()&&!SET.light;document.documentElement.
 /* iPhone: bir joyga ikki marta tez bosganda kattalashmasin */
 {let lt=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-lt<350&&e.changedTouches.length===1&&!e.target.closest('input,textarea,select,[contenteditable]')){e.preventDefault();const t=e.target.closest('button,a,label,[data-q],[data-v],[data-t]')||e.target;if(t&&t.click)t.click()}lt=n},{passive:false});
  document.addEventListener('gesturestart',e=>e.preventDefault());}
+/* doskalarda iOS ishoralarini butunlay o'chirish: har bir bosish oddiy bosish bo'lib qoladi */
+document.addEventListener('touchend',e=>{const b=e.target.closest&&e.target.closest('#board,.ckb');if(!b||e.changedTouches.length!==1||e.defaultPrevented)return;e.preventDefault();if(b.classList.contains('ckb')){const q=e.target.closest('[data-q]');if(q)q.click()}},{passive:false});
 /* ---------- ishga tushirish ---------- */
 (async()=>{
   applyTheme();applyI18n();

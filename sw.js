@@ -1,4 +1,4 @@
-const V='shx-v39';
+const V='shx-v40';
 const SHELL=['./','index.html','app.js','style.css','config.js','i18n.js','puzzles.js','lessons.js','checkers.js','pieces/wK.svg','pieces/wQ.svg','pieces/wR.svg','pieces/wB.svg','pieces/wN.svg','pieces/wP.svg','pieces/bK.svg','pieces/bQ.svg','pieces/bR.svg','pieces/bB.svg','pieces/bN.svg','pieces/bP.svg','vendor/chess.js','vendor/supabase.js','vendor/fonts.css','manifest.webmanifest','icon-192.png','icon-512.png','klassik.html'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
