@@ -654,7 +654,7 @@ function loadSettings(){
     <div class="sr" style="display:grid"><b>${t('privacy')}</b><span class="mute">${t('privacyTxt')}</span></div>
     ${ME&&ME.is_admin?'<div class="sr"><span>Klassik versiya (Claude bilan, akam bilan)</span><a class="btn line sm" href="klassik.html">Ochish</a></div>':''}
     ${ME&&hasSrv?`<div class="sr" style="display:grid;gap:8px"><b>Kirish usullari</b><span class="mute" id="sMeth">…</span><div class="row" style="flex-wrap:wrap">${pkOK()?`<button class="btn line sm" id="sPk">Face ID qo'shish</button>`:''}${cfg.googleClientId?`<button class="btn line sm" id="sG">Google'ni ulash</button>`:''}<button class="btn line sm" id="sPw">Parolni o'zgartirish</button></div></div><div class="sr" style="display:grid;gap:4px"><b>✈️ Telegram bildirishnomalari</b><div id="tgBox"><span class="mute">…</span></div></div><div class="sr" style="display:grid;gap:4px"><b>📱 Telefon bildirishnomalari</b><div id="pushBox"><span class="mute">…</span></div></div>`:''}
-    ${ME?`<div class="sr"><span>${esc(ME.username)}</span><button class="btn red sm" id="sOut">${t('logout')}</button></div>`:''}<p class="mute" style="font-size:11px;margin:10px 0 0">Avatar ikonkalari: <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (Lorc, Delapouite, Skoll), CC BY 3.0.</p>`;
+    ${ME?`<div class="sr"><span>${esc(ME.username)}</span><button class="btn red sm" id="sOut">${t('logout')}</button></div>`:''}<p class="mute" style="font-size:12px;text-align:center;margin:6px 0">Versiya 41</p><p class="mute" style="font-size:11px;margin:10px 0 0">Avatar ikonkalari: <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (Lorc, Delapouite, Skoll), CC BY 3.0.</p>`;
   $('#sLang').value=SET.lang;$('#sLang').onchange=e=>{SET.lang=e.target.value;saveSet();applyI18n();renderTop();loadSettings()};
   $$('[data-th]').forEach(b=>b.onclick=()=>{SET.light=b.dataset.th==='1';saveSet();applyTheme();loadSettings()});
   $('#sSound').onclick=()=>{SET.sound=!SET.sound;saveSet();beep('ok');loadSettings()};
@@ -1610,6 +1610,7 @@ function applyWinter(){const on=winterOn()&&!SET.light;document.documentElement.
 {let lt=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-lt<350&&e.changedTouches.length===1&&!e.target.closest('input,textarea,select,[contenteditable]')){e.preventDefault();const t=e.target.closest('button,a,label,[data-q],[data-v],[data-t]')||e.target;if(t&&t.click)t.click()}lt=n},{passive:false});
  document.addEventListener('gesturestart',e=>e.preventDefault());}
 /* doskalarda iOS ishoralarini butunlay o'chirish: har bir bosish oddiy bosish bo'lib qoladi */
+document.addEventListener('touchstart',e=>{const b=e.target.closest&&e.target.closest('#board,.ckb');if(b&&e.touches.length===1)e.preventDefault()},{passive:false});
 document.addEventListener('touchend',e=>{const b=e.target.closest&&e.target.closest('#board,.ckb');if(!b||e.changedTouches.length!==1||e.defaultPrevented)return;e.preventDefault();if(b.classList.contains('ckb')){const q=e.target.closest('[data-q]');if(q)q.click()}},{passive:false});
 /* ---------- ishga tushirish ---------- */
 (async()=>{
